@@ -149,6 +149,7 @@ li.can{cursor:grab;-webkit-user-select:none;user-select:none}
 li.can .desc,li.can .fixv{cursor:auto;-webkit-user-select:text;user-select:text}
 li.drag{position:relative;z-index:5;cursor:grabbing;box-shadow:0 14px 34px #000,0 0 0 2px var(--lime)}
 body.dragging,body.dragging *{cursor:grabbing!important;-webkit-user-select:none!important;user-select:none!important}
+.co.lead{white-space:pre-wrap;overflow-wrap:anywhere}
 h2 .linkbtn{margin-left:auto;font-weight:400}
 @media(max-width:600px){li{grid-template-columns:44px minmax(0,1fr)}.acts{grid-column:2;margin-left:-11px;padding-top:0}.acts .grip{margin-left:auto}}
 #toast{width:max-content}
@@ -427,12 +428,13 @@ const ico=(n,l)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 const fmt=ts=>new Date(ts).toLocaleString("nl-BE",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
 
 function row(it,q,showWhere,can){
+ const lead=!it.num&&!it.company&&!!it.desc; // zonder nummer en bedrijf staat de beschrijving vooraan
  return `<li class="${it.done?"done":can?"can":""}" data-id="${esc(it.id)}">
   <button class="chk" data-a="toggle" aria-label="${it.done?"Terug openzetten":"Markeer als klaar"}"><span></span></button>
   <div class="body">
-   <div class="head">${it.num?`<span class="num">${hl(it.num,q)}</span>`:""}${it.company?`<span class="co">${hl(it.company,q)}</span>`:""}${it.type?`<span class="tag" style="--c:var(${color(it.type)})">${hl(it.type,q)}</span>`:""}${it.kind?`<span class="tag o">${ico(it.kind==="Ophaling"?"up":"down")}${hl(it.kind,q)}</span>`:""}${it.loc?`<span class="tag o loc">${ico("pin")}${hl(it.loc,q)}</span>`:""}${it.driver?`<span class="tag o drv" title="Chauffeur">${ico("wheel","Chauffeur")}${hl(it.driver,q)}</span>`:""}${it.fix?`<span class="tag o loc">Rechtzetting</span>`:""}${showWhere?`<span class="where">${it.section==="exc"?"Uitzondering":"Taak"}</span>`:""}</div>
+   <div class="head">${it.num?`<span class="num">${hl(it.num,q)}</span>`:""}${it.company?`<span class="co">${hl(it.company,q)}</span>`:""}${lead?`<span class="co lead">${hl(it.desc,q)}</span>`:""}${it.driver?`<span class="tag o drv" title="Chauffeur">${ico("wheel","Chauffeur")}${hl(it.driver,q)}</span>`:""}${it.type?`<span class="tag" style="--c:var(${color(it.type)})">${hl(it.type,q)}</span>`:""}${it.kind?`<span class="tag o">${ico(it.kind==="Ophaling"?"up":"down")}${hl(it.kind,q)}</span>`:""}${it.loc?`<span class="tag o loc">${ico("pin")}${hl(it.loc,q)}</span>`:""}${it.fix?`<span class="tag o loc">Rechtzetting</span>`:""}${showWhere?`<span class="where">${it.section==="exc"?"Uitzondering":"Taak"}</span>`:""}</div>
    ${it.fix?`<div class="fixv">${SIDES.map(([s,l],i)=>{const a=it.fix[s]||{};return (i?"<span>→</span>":"")+`<div><small>${i?"Naar":"Van"}</small><b>${hl(a.name,q)}</b><br>${hl(a.street,q)}<br>${hl(a.zip,q)} ${hl(a.city,q)}</div>`}).join("")}</div>`:""}
-   ${it.desc?`<div class="desc">${hl(it.desc,q)}</div>`:""}
+   ${it.desc&&!lead?`<div class="desc">${hl(it.desc,q)}</div>`:""}
    <div class="meta">${it.done?"Klaar op "+fmt(it.doneAt):"Toegevoegd "+fmt(it.created)}</div>
   </div>
   <div class="acts">

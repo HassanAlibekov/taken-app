@@ -176,12 +176,19 @@ main.wrap>form{margin-top:8px}
  .side h2:first-of-type{margin-top:18px}
  .fix{grid-template-columns:minmax(0,1fr)!important}
 }
-#gate{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;z-index:30;padding:20px;text-align:center}
-#gate[hidden],#acct[hidden]{display:none}
-#gate>div{width:min(380px,100%);display:grid;gap:14px;justify-items:center}
-#gate h2{font-size:28px;margin:0}
-#gate p{margin:0;color:var(--mute)}
-#acct{font-size:12px;color:var(--mute);margin:0;display:flex;flex-wrap:wrap;align-items:center}
+.navrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 16px}
+.files{display:flex;gap:8px;margin-top:20px;padding-bottom:14px}
+.files button,#ask .btn{white-space:nowrap}
+.files button{background:none;border:1px solid var(--line);border-radius:24px;padding:10px 16px;min-height:44px;font-size:13px;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+.files button:hover{border-color:var(--lime)}
+.files svg{width:16px;height:16px}
+@media(max-width:600px){.files{margin-top:0}}
+#ask{position:fixed;inset:0;background:#000b;display:grid;place-items:center;z-index:20;padding:16px}
+#ask[hidden]{display:none}
+#ask>div{background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:20px;width:min(520px,100%);display:grid;gap:14px}
+#ask h3{margin:0;font-size:18px}
+#ask p{margin:0;color:var(--mute);font-size:14px}
+#ask .row{justify-content:flex-end}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -196,10 +203,17 @@ main.wrap>form{margin-top:8px}
    </div>
   </div>
   <div class="stats" id="stats"></div>
+  <div class="navrow">
   <nav role="tablist">
    <button role="tab" id="tab-task" aria-selected="true">Taken <b id="c-task">0</b></button>
    <button role="tab" id="tab-exc" aria-selected="false">Uitzonderingen <b id="c-exc">0</b></button>
   </nav>
+  <div class="files">
+   <button type="button" id="csv-save" title="Alles bewaren in een bestand voor een andere pc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>CSV opslaan</button>
+   <button type="button" id="csv-open" title="Verdergaan met een bewaard bestand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19V6h6l2 2h8v3M3 19l3-8h16l-3 8z"/></svg>CSV openen</button>
+   <input type="file" id="csv-file" accept=".csv,text/csv,text/comma-separated-values,application/vnd.ms-excel,text/plain" hidden>
+  </div>
+  </div>
  </div>
 </header>
 <main class="wrap">
@@ -264,14 +278,12 @@ main.wrap>form{margin-top:8px}
  <div class="filters" id="filters"></div>
  <div id="list"></div>
  <p id="sync"></p>
- <p id="acct" hidden><span id="acct-e"></span><button type="button" class="linkbtn" id="acct-x">Uitloggen</button></p>
  </section>
 </main>
-<div id="gate" hidden><div>
- <h2>Taken</h2>
- <p id="gate-t" role="status">Laden…</p>
- <button type="button" class="btn" id="gate-in" hidden>Inloggen met Google</button>
- <button type="button" class="linkbtn" id="gate-out" hidden>Ander account kiezen</button>
+<div id="ask" hidden role="dialog" aria-modal="true" aria-labelledby="ask-h"><div>
+ <h3 id="ask-h">Er staan hier al taken</h3>
+ <p id="ask-t"></p>
+ <div class="row"><button type="button" class="btn ghost" id="ask-no">Annuleren</button><button type="button" class="btn ghost" id="ask-all">Vervangen</button><button type="button" class="btn" id="ask-merge">Samenvoegen</button></div>
 </div></div>
 <div id="copybox" hidden role="dialog" aria-modal="true" aria-labelledby="copy-h"><div>
  <h3 id="copy-h">Kopieer deze tekst</h3>
@@ -644,64 +656,117 @@ if(window.claude?.use){
    items=s.docs.map(x=>({...x.data()}));cache();render();sync("Gesynchroniseerd");
   },()=>{clearTimeout(timer);sync("Kon niet synchroniseren, gegevens staan in deze browser")});
  }).catch(()=>{clearTimeout(timer);sync("Opgeslagen in deze browser")});
-}else{sync("Opgeslagen in deze browser");startCloud()}
+}else sync("Opgeslagen in deze browser");
 
-// Firebase: inloggen met Google, één lijst op alle toestellen
-async function startCloud(){
- const CK="taken-cloud-v1";
- let config;
- try{config=(await import("./firebase-config.js")).default}catch(e){return}
- if(!config)return;
- const gate=(t,login,out)=>{$("gate").hidden=false;$("gate-t").textContent=t;$("gate-in").hidden=!login;$("gate-out").hidden=!out};
- const WELCOME="Log in om je taken op al je toestellen te zien.";
- gate("Laden…");
- let cloud,stops=[];
- const stop=()=>{stops.forEach(f=>f());stops=[];db=null};
- const failed=e=>{
-  stop();
-  if(e?.code==="permission-denied")gate("Dit Google-account heeft geen toegang tot de takenlijst.",false,true);
-  else gate("Kon de takenlijst niet laden. Controleer je internet en open de app opnieuw.",false,true);
- };
- function onUser(u){
-  stop();
-  $("acct").hidden=!u;$("acct-e").textContent=u?u.email:"";
-  if(!u)return gate(WELCOME,true);
-  const mine=[...items],names=[...drivers],types={...dtypes};
-  let moved=false;try{moved=!!localStorage.getItem(CK)}catch(e){}
-  gate("Takenlijst laden…");
-  db=cloud.db;
-  stops.push(db.doc("meta/drivers").onSnapshot(s=>{
-   if(!s.exists)return;
-   drivers=[...(s.data().names||[])].sort((a,b)=>a.localeCompare(b,"nl"));dtypes={...(s.data().types||{})};
-   try{localStorage.setItem(DKEY,JSON.stringify(drivers));localStorage.setItem(TKEY,JSON.stringify(dtypes))}catch(e){}
-   drawDrivers();drawFilters();render();
-  },()=>{}));
-  const listen=()=>stops.push(db.collection("tasks").onSnapshot(s=>{
-   items=s.docs.map(x=>({...x.data()}));cache();render();$("gate").hidden=true;
-   sync(s.metadata.fromCache?"Geen verbinding, wijzigingen worden later gesynchroniseerd":s.metadata.hasPendingWrites?"Opslaan…":"Gesynchroniseerd");
-  },failed));
-  if(moved||!(mine.length||names.length)){try{localStorage.setItem(CK,"1")}catch(e){}return listen()}
-  const run=stops;
-  cloud.importLocal(mine,names,types).then(n=>{
-   try{localStorage.setItem(CK,"1")}catch(e){}
-   if(stops!==run)return;
-   listen();if(n)toast(n===1?"1 taak van dit toestel toegevoegd":`${n} taken van dit toestel toegevoegd`);
-  }).catch(e=>{if(stops===run)failed(e)});
- }
- async function logout(){
-  if(db&&!await cloud.flush(4000))return toast("Nog niet alles is opgeslagen. Log uit zodra je weer internet hebt.");
-  const had=!!db;
-  stop();await cloud.logout();
-  if(had){items=[];drivers=[];dtypes={};try{[KEY,DKEY,TKEY].forEach(k=>localStorage.removeItem(k))}catch(e){}drawDrivers();drawFilters();resetForm()}
- }
- $("gate-in").onclick=()=>cloud.login().catch(e=>{
-  if(e?.code==="auth/popup-closed-by-user"||e?.code==="auth/cancelled-popup-request")return;
-  $("gate-t").textContent=e?.code==="auth/popup-blocked"?"Je browser blokkeert het inlogvenster. Sta pop-ups toe en probeer opnieuw.":"Inloggen lukte niet. Probeer opnieuw.";
- });
- $("gate-out").onclick=logout;$("acct-x").onclick=logout;
- try{cloud=(await import("./cloud.js")).start(config,u=>setTimeout(onUser,0,u))}
- catch(e){gate("Geen verbinding. Open de app opnieuw zodra je internet hebt.")}
+// ---- Laatste stand van de pagina (tabblad, filters, zoekterm, half ingevuld formulier, plaats op de pagina) ----
+const VKEY="taken-view-v1";
+const getView=()=>({tab,filter,fKind,fLoc,fFix,fDriver,expRange,openDone,editId,q:$("q").value,scroll:Math.round(scrollY),
+ form:{num:$("f-num").value,company:$("f-co").value,desc:$("f-desc").value,driver:$("f-drv").value,type,kind,loc,fixOn,fix:readFix()}});
+function setView(v){
+ if(!v||typeof v!=="object")return;
+ const one=(x,list)=>list.includes(x)?x:"",str=x=>typeof x==="string"?x:"",T=TYPES.map(t=>t[0]),f=v.form||{};
+ resetForm();
+ setTab(v.tab==="exc"?"exc":"task");
+ filter=one(v.filter,T);fKind=one(v.fKind,KINDS);fLoc=one(v.fLoc,LOCS);fFix=!!v.fFix;fDriver=one(v.fDriver,drivers);
+ expRange=one(v.expRange,RANGES.map(r=>r[0]))||"today";openDone=!!v.openDone;
+ editId=items.some(x=>x.id===v.editId)?v.editId:null;
+ $("q").value=str(v.q);$("f-num").value=str(f.num).replace(/\D/g,"").slice(0,8);$("f-co").value=str(f.company);$("f-desc").value=str(f.desc);
+ setDriver(str(f.driver));setType(one(f.type,T));setKind(one(f.kind,KINDS));setLoc(one(f.loc,LOCS));setFix(!!f.fixOn);fillFix(f.fix);
+ drawFilters();render();requestAnimationFrame(()=>scrollTo(0,+v.scroll||0));
 }
+let viewT;
+const saveView=()=>{clearTimeout(viewT);try{localStorage.setItem(VKEY,JSON.stringify(getView()))}catch(e){}};
+const later=()=>{clearTimeout(viewT);viewT=setTimeout(saveView,400)};
+if(!window.claude?.use){
+ if("scrollRestoration" in history)history.scrollRestoration="manual";
+ try{setView(JSON.parse(localStorage.getItem(VKEY)))}catch(e){}
+ ["input","change","click"].forEach(n=>document.addEventListener(n,later));addEventListener("scroll",later,{passive:true});
+ addEventListener("pagehide",saveView);document.addEventListener("visibilitychange",()=>{if(document.hidden)saveView()});
+}
+
+// ---- CSV: alles in één bestand meenemen naar een andere pc ----
+const COLS=["Soort","Status","Leverbonnummer","Bedrijf","Type","Levering/ophaling","Vestiging","Chauffeur","Beschrijving",
+ "Van bedrijf","Van straat","Van postcode","Van stad","Naar bedrijf","Naar straat","Naar postcode","Naar stad","Toegevoegd","Klaar op","ID"];
+const FIXC=[["from","name"],["from","street"],["from","zip"],["from","city"],["to","name"],["to","street"],["to","zip"],["to","city"]];
+// een ' voor = + - @ voorkomt dat Excel tekst als formule uitvoert
+const cell=v=>{v=String(v??"");if(/^'*[=+\-@\t\r]/.test(v))v="'"+v;return /[";\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+const iso=t=>t?new Date(t).toISOString():"";
+function toCsv(){
+ const rows=[COLS];
+ for(const x of [...items].sort((a,b)=>a.done-b.done||order(a,b)))rows.push([x.section==="exc"?"Uitzondering":"Taak",x.done?"Klaar":"Open",x.num,x.company,x.type,x.kind,x.loc,x.driver,x.desc,...FIXC.map(([s,k])=>x.fix?.[s]?.[k]),iso(x.created),iso(x.doneAt),x.id]);
+ for(const n of drivers){const r=Array(COLS.length).fill("");r[0]="Chauffeur";r[4]=dtypes[n]||"";r[7]=n;rows.push(r)}
+ const r=Array(COLS.length).fill("");r[0]="Laatste stand";r[8]=JSON.stringify(getView());rows.push(r);
+ return "\ufeff"+rows.map(r=>r.map(cell).join(";")).join("\r\n")+"\r\n";
+}
+function parseCsv(t){
+ t=t.replace(/^\ufeff/,"").replace(/^sep=.\r?\n/i,"");
+ const head=t.split(/\r?\n/,1)[0],sep=[";",",","\t"].sort((a,b)=>head.split(b).length-head.split(a).length)[0];
+ const rows=[];let row=[],c="",q=false;
+ for(let i=0;i<t.length;i++){
+  const ch=t[i];
+  if(q){if(ch!=='"')c+=ch;else if(t[i+1]==='"'){c+='"';i++}else q=false}
+  else if(ch==='"'&&!c)q=true;
+  else if(ch===sep){row.push(c);c=""}
+  else if(ch==="\n"){row.push(c.replace(/\r$/,""));rows.push(row);row=[];c=""}
+  else c+=ch;
+ }
+ if(c||row.length){row.push(c);rows.push(row)}
+ return rows;
+}
+function fromCsv(t){
+ const [head=[],...rows]=parseCsv(t),at=COLS.map(c=>head.findIndex(h=>h.trim().toLowerCase()===c.toLowerCase()));
+ if(at[0]<0||at[3]<0||at[6]<0)throw Error("geen takenbestand");
+ const one=(x,list)=>list.find(y=>y.toLowerCase()===x.toLowerCase())||"",T=TYPES.map(x=>x[0]),out={items:new Map(),drivers:[],types:{},view:null};
+ const time=v=>{const n=Date.parse(v);return Number.isFinite(n)?n:0};
+ rows.forEach((r,n)=>{
+  const g=i=>at[i]<0?"":(r[at[i]]??"").replace(/^'(?='*[=+\-@\t\r])/,"").trim(),k=g(0).toLowerCase();
+  if(k==="chauffeur"){const d=norm(g(7));if(d&&!out.drivers.some(x=>x.toLowerCase()===d.toLowerCase())){out.drivers.push(d);const y=one(g(4),T);if(y)out.types[d]=y}return}
+  if(k==="laatste stand"){try{out.view=JSON.parse(g(8))}catch(e){}return}
+  if(k!=="taak"&&k!=="uitzondering")return;
+  const num=g(2).replace(/\D/g,""),fix={from:{},to:{}};
+  FIXC.forEach(([s,f],i)=>fix[s][f]=g(9+i));
+  const id=/^[\w-]{1,64}$/.test(g(19))?g(19):Date.now().toString(36)+n.toString(36)+Math.random().toString(36).slice(2,6),done=g(1).toLowerCase()==="klaar",created=time(g(17))||Date.now()-n;
+  out.items.set(id,{id,num:num?num.padStart(8,"0").slice(0,8):"",company:g(3),type:one(g(4),T),kind:one(g(5),KINDS),loc:one(g(6),LOCS),desc:g(8).replace(/\r\n/g,"\n"),
+   fix:FIXC.some(([s,f])=>fix[s][f])?fix:null,driver:norm(g(7)),section:k==="taak"?"task":"exc",done,created,doneAt:done?time(g(18))||created:0});
+ });
+ out.items=[...out.items.values()];
+ for(const x of out.items)if(x.driver&&!out.drivers.some(d=>d.toLowerCase()===x.driver.toLowerCase()))out.drivers.push(x.driver);
+ return out;
+}
+$("csv-save").onclick=async()=>{
+ const d=new Date(),p=n=>String(n).padStart(2,"0"),name=`taken-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}-${p(d.getHours())}u${p(d.getMinutes())}.csv`;
+ try{await downloads.save({filename:name,data:new Blob([toCsv()],{type:"text/csv;charset=utf-8"})});toast("CSV gedownload. Open het bestand op de andere pc met ‘CSV openen’.")}
+ catch(e){toast("CSV bewaren lukte niet")}
+};
+const ask=t=>new Promise(res=>{
+ $("ask-t").textContent=t;$("ask").hidden=false;$("ask-merge").focus();
+ const end=v=>{$("ask").hidden=true;$("ask").onkeydown=null;res(v)};
+ $("ask-no").onclick=()=>end("");$("ask-all").onclick=()=>end("all");$("ask-merge").onclick=()=>end("merge");
+ $("ask").onkeydown=e=>{if(e.key==="Escape")end("")};
+});
+async function openCsv(file){
+ let d;
+ try{
+  const buf=await file.arrayBuffer();let t;
+  try{t=new TextDecoder("utf-8",{fatal:true}).decode(buf)}catch(e){t=new TextDecoder("windows-1252").decode(buf)}
+  d=fromCsv(t);
+ }catch(e){return toast("Dit is geen CSV-bestand van deze app")}
+ const key=x=>JSON.stringify([x.id,x.num,x.company,x.type,x.kind,x.loc,x.desc,x.driver,x.section,x.done,fixText(x.fix)]),inFile=new Set(d.items.map(key));
+ let how="all";
+ if(items.some(x=>!inFile.has(key(x)))){
+  how=await ask(`In het bestand: ${d.items.length} taken. Hier: ${items.length}. Samenvoegen houdt de taken die alleen hier staan. Vervangen toont enkel het bestand.`);
+  if(!how)return;
+ }
+ const old={items,drivers,dtypes,view:getView()};
+ const apply=(i,dr,ty,v)=>{items=i;drivers=dr;dtypes=ty;cache();saveDrivers();setView(v);saveView()};
+ if(how==="merge"){
+  const ids=new Set(d.items.map(x=>x.id)),names=[...d.drivers,...drivers.filter(n=>!d.drivers.some(x=>x.toLowerCase()===n.toLowerCase()))];
+  apply([...d.items,...items.filter(x=>!ids.has(x.id))],names,{...dtypes,...d.types},d.view||old.view);
+ }else apply(d.items,d.drivers,d.types,d.view||{});
+ toast(`${d.items.length} taken geopend`,()=>apply(old.items,old.drivers,old.dtypes,old.view));
+}
+$("csv-open").onclick=()=>$("csv-file").click();
+$("csv-file").onchange=e=>{const f=e.target.files[0];e.target.value="";if(f)openCsv(f)};
 }
 </script>
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});</script>

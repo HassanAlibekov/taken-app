@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Taken</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#050505">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Taken">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="claude:search" content="Een takenlijst voor voertuigen in de stijl van Google Tasks, met een zwart thema en limoengroene accenten: elke taak heeft een optioneel leverbonnummer van 8 cijfers, een bedrijfsnaam, een voertuigtype (camionette, MB, LVW, ZVW of oplegger), ophaling of levering, de vestiging TSP Kortrijk of TSP Charleroi, optioneel een rechtzetting van adres (van het ene adres naar het andere) en een beschrijving. Klik op het bolletje om een taak af te vinken. Met zoekfunctie over alle taken en een aparte lijst voor uitzonderingen.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -627,5 +634,6 @@ if(window.claude?.use){
 }else sync("Opgeslagen in deze browser");
 }
 </script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
 </body>
 </html>

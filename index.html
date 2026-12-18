@@ -701,15 +701,21 @@ async function exportPdf(){
   const extra=[filter,fKind,fLoc,fFix?"Alleen rechtzettingen":"",fDriver?"Chauffeur "+fDriver:""].filter(Boolean).join(" · ");
   doc.setFont("helvetica","bold");doc.setFontSize(18);doc.text("Afgewerkte taken",14,16);
   doc.setFont("helvetica","normal");doc.setFontSize(10);doc.setTextColor(90);
-  doc.text(`Periode: ${rl}${extra?"  ·  Filter: "+extra:""}  ·  ${list.length} taken  ·  Gemaakt op ${now.toLocaleString("nl-BE")}`,14,22);
+  doc.text(`${rl==="Alles"?"Alle dagen":rl}${extra?"  ·  Filter: "+extra:""}  ·  ${list.length} ${list.length===1?"taak":"taken"}  ·  Gemaakt op ${now.toLocaleString("nl-BE")}`,14,22);
   doc.autoTable({startY:27,
-   head:[["Klaar op","Leverbon","Bedrijf","Type","Op/Lev","Vestiging","Chauffeur","Soort","Beschrijving / rechtzetting"]],
-   body:list.map(x=>[new Date(x.doneAt).toLocaleString("nl-BE",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}),x.num||"",x.company||"",x.type||"",x.kind||"",x.loc||"",x.driver||"",x.section==="exc"?"Uitzondering":"Taak",
+   head:[["Leverbon","Bedrijf","Type","Op/Lev","Vestiging","Chauffeur","Beschrijving / rechtzetting"]],
+   body:list.map(x=>[x.num||"",x.company||"",x.type||"",x.kind||"",x.loc||"",x.driver||"",
     [x.desc,x.fix?`Rechtzetting\nVan: ${addr(x.fix.from)}\nNaar: ${addr(x.fix.to)}`:""].filter(Boolean).join("\n")]),
    styles:{font:"helvetica",fontSize:8.5,cellPadding:2,valign:"top"},
    headStyles:{fillColor:[12,12,10],textColor:[216,243,94]},
    alternateRowStyles:{fillColor:[244,246,236]},
-   columnStyles:{0:{cellWidth:26},1:{cellWidth:20},3:{cellWidth:20},4:{cellWidth:18},5:{cellWidth:24},7:{cellWidth:22},8:{cellWidth:70}},
+   columnStyles:{0:{cellWidth:22},2:{cellWidth:24},3:{cellWidth:20},4:{cellWidth:26},5:{cellWidth:36},6:{cellWidth:90}},
+   // leeg vak: pijl naar de volgende kolom (getekend, want het lettertype heeft geen pijl)
+   didDrawCell:({cell:c,column,section})=>{
+    if(section!=="body"||column.index>5||c.text.join("").trim())return;
+    const y=c.y+3.5,a=c.x+2,b=c.x+c.width-2;
+    doc.setDrawColor(150);doc.setLineWidth(.3);doc.line(a,y,b,y);doc.line(b-1.6,y-1.1,b,y);doc.line(b-1.6,y+1.1,b,y);
+   },
    didDrawPage:d=>{doc.setFontSize(8);doc.setTextColor(140);doc.text(`Pagina ${doc.internal.getNumberOfPages()}`,283,203,{align:"right"})}});
   const ymd=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
   await downloads.save({filename:`afgewerkte-taken-${ymd}.pdf`,data:doc.output("blob")});

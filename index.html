@@ -156,10 +156,15 @@ mark{background:var(--lime);color:var(--lime-ink);border-radius:4px;padding:0 2p
 #copybox textarea{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:12px;font-size:14px;color:var(--ink);font-family:inherit}
 #sync{font-size:12px;color:var(--mute)}
 @media(max-width:600px){h1{font-size:32px}form{grid-template-columns:minmax(0,1fr)}.stats div{flex:1 1 40%}}
+main.wrap{display:flex;flex-direction:column}
+main.wrap>.side{order:-1}
+main.wrap>.side>.filters{margin-top:0}
+main.wrap>form{margin-top:8px}
 @media(min-width:1100px){
  .wrap{max-width:1440px}
  main.wrap{display:grid;grid-template-columns:minmax(440px,560px) minmax(0,1fr);gap:28px;align-items:start}
- main.wrap>form{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}
+ main.wrap>form{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto;grid-column:1;grid-row:1;margin-top:0}
+ main.wrap>.side{grid-column:2;grid-row:1}
  .side>.filters{margin-top:0}
  .side h2:first-of-type{margin-top:18px}
  .fix{grid-template-columns:minmax(0,1fr)!important}
@@ -412,7 +417,7 @@ function render(){
   const sec=pool.filter(x=>x.section===tab);
   const op=sec.filter(x=>!x.done).sort(order);
   const dn=sec.filter(x=>x.done).sort((a,b)=>b.doneAt-a.doneAt);
-  html=`<h2>${tab==="exc"?"Uitzonderingen":"Open taken"} <span>${op.length}</span></h2>`+(op.length?`<ul>${op.map(x=>row(x)).join("")}</ul>`:`<div class="empty">${tab==="exc"?"Geen open uitzonderingen":"Alles gedaan. Voeg hierboven een nieuwe taak toe."}</div>`);
+  html=`<h2>${tab==="exc"?"Uitzonderingen":"Open taken"} <span>${op.length}</span></h2>`+(op.length?`<ul>${op.map(x=>row(x)).join("")}</ul>`:`<div class="empty">${tab==="exc"?"Geen open uitzonderingen":"Alles gedaan. Voeg een nieuwe taak toe met het formulier."}</div>`);
   if(downloads){
    const n=exportList().length;
    html+=`<div class="export"><div><b>PDF van afgewerkte taken</b><small>${n} taken en uitzonderingen, met de filters hierboven</small></div><div class="row">

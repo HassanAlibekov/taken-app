@@ -25,10 +25,6 @@ h1 i{width:40px;height:40px;border-radius:50%;background:var(--lime);display:gri
 .search input{width:100%;height:50px;border-radius:25px;border:1px solid var(--line);background:var(--panel);padding:0 18px 0 48px;font-size:16px}
 .search input::placeholder{color:var(--mute)}
 .search svg{position:absolute;left:18px;top:15px;color:var(--mute)}
-.stats{display:flex;gap:10px;margin:20px 0 0;flex-wrap:wrap}
-.stats div{background:var(--panel);border-radius:18px;padding:12px 18px;font-size:24px;font-weight:600;line-height:1}
-.stats div:first-child{background:var(--lime);color:var(--lime-ink)}
-.stats small{display:block;font-size:12px;font-weight:400;opacity:.7;margin-top:6px}
 nav{display:flex;gap:8px;margin-top:20px;padding-bottom:14px}
 nav button{background:none;border:1px solid #3a3a3a;border-radius:24px;padding:10px 18px;min-height:44px;color:var(--ink);font-weight:500;cursor:pointer}
 nav button[aria-selected=true]{background:var(--lime);border-color:var(--lime);color:var(--lime-ink)}
@@ -155,19 +151,42 @@ mark{background:var(--lime);color:var(--lime-ink);border-radius:4px;padding:0 2p
 #copybox p{margin:0;color:var(--mute);font-size:14px}
 #copybox textarea{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:12px;font-size:14px;color:var(--ink);font-family:inherit}
 #sync{font-size:12px;color:var(--mute)}
-@media(max-width:600px){h1{font-size:32px}form{grid-template-columns:minmax(0,1fr)}.stats div{flex:1 1 40%}}
-main.wrap{display:flex;flex-direction:column}
-main.wrap>.side{order:-1}
-main.wrap>.side>.filters{margin-top:0}
-main.wrap>form{margin-top:8px}
-@media(min-width:1100px){
- .wrap{max-width:1440px}
- main.wrap{display:grid;grid-template-columns:minmax(440px,560px) minmax(0,1fr);gap:28px;align-items:start}
- main.wrap>form{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto;grid-column:1;grid-row:1;margin-top:0}
- main.wrap>.side{grid-column:2;grid-row:1}
- .side>.filters{margin-top:0}
- .side h2:first-of-type{margin-top:18px}
- .fix{grid-template-columns:minmax(0,1fr)!important}
+@media(max-width:600px){form{grid-template-columns:minmax(0,1fr)}}
+/* schone opbouw */
+.wrap{max-width:860px}
+header{padding:20px 16px 0}
+h1{font-size:30px;gap:10px}
+h1 i{width:32px;height:32px}
+.search input{height:46px}
+.search svg{top:13px}
+nav{margin-top:16px;padding-bottom:12px}
+main{padding-top:8px}
+.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:18px 0 12px}
+.bar h2{margin:0;flex:1 1 auto}
+.pill{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:22px;padding:0 16px;min-height:44px;cursor:pointer;font-weight:500}
+.pill:hover{border-color:#4a4a4a}
+.pill[aria-expanded=true],.pill.on{border-color:var(--ink)}
+.pill b{background:var(--lime);color:var(--lime-ink);border-radius:10px;padding:0 7px;font-size:12px;line-height:18px}
+.pill svg{width:16px;height:16px}
+.btn.add{display:inline-flex;align-items:center;gap:8px;padding:0 20px 0 16px}
+.btn.add svg{width:18px;height:18px}
+.filters{margin:0 0 14px;padding:14px;background:var(--panel);border-radius:20px}
+.filters[hidden]{display:none}
+details .export{margin:0 0 12px}
+.sheet{position:fixed;inset:0;z-index:15;background:#000c;display:grid;place-items:start center;padding:24px 16px;overflow:auto}
+.sheet[hidden]{display:none}
+.sheet-in{width:min(720px,100%);background:var(--panel);border:1px solid var(--line);border-radius:24px;margin:auto 0}
+.sheet-top{display:flex;align-items:center;justify-content:space-between;padding:16px 14px 0 22px}
+.sheet-top h3{margin:0;font-size:20px;font-weight:600}
+.x{width:44px;height:44px;border:0;background:none;border-radius:50%;color:var(--mute);cursor:pointer;display:grid;place-items:center}
+.x:hover{background:var(--panel2);color:var(--ink)}
+.sheet form{background:transparent}
+body.locked{overflow:hidden}
+@media(max-width:600px){
+ .sheet{padding:0;place-items:end stretch}
+ .sheet-in{width:100%;border-radius:24px 24px 0 0;border-width:1px 0 0;margin:0;max-height:100%;overflow:auto}
+ .bar .btn.add{flex:1 1 auto;justify-content:center}
+ h1{font-size:26px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -182,7 +201,6 @@ main.wrap>form{margin-top:8px}
     <input id="q" type="search" placeholder="Zoek op leverbonnummer, bedrijf, type of beschrijving" autocomplete="off" aria-label="Zoeken">
    </div>
   </div>
-  <div class="stats" id="stats"></div>
   <nav role="tablist">
    <button role="tab" id="tab-task" aria-selected="true">Taken <b id="c-task">0</b></button>
    <button role="tab" id="tab-exc" aria-selected="false">Uitzonderingen <b id="c-exc">0</b></button>
@@ -190,6 +208,19 @@ main.wrap>form{margin-top:8px}
  </div>
 </header>
 <main class="wrap">
+ <section class="side">
+ <div class="bar">
+  <h2 id="list-h"></h2>
+  <button type="button" class="pill" id="filt-btn" aria-expanded="false" aria-controls="filters"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Filter<b id="filt-n" hidden></b></button>
+  <button type="button" class="btn add" id="new-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span id="new-l">Nieuwe taak</span></button>
+ </div>
+ <div class="filters" id="filters" hidden></div>
+ <div id="list"></div>
+ <p id="sync"></p>
+ </section>
+</main>
+<div class="sheet" id="sheet" hidden><div class="sheet-in" role="dialog" aria-modal="true" aria-labelledby="sheet-h">
+ <div class="sheet-top"><h3 id="sheet-h">Nieuwe taak</h3><button type="button" class="x" id="sheet-x" aria-label="Sluiten"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
  <form id="f" autocomplete="off">
   <div>
    <label for="f-num">Leverbonnummer</label>
@@ -242,17 +273,12 @@ main.wrap>form{margin-top:8px}
   <div class="full row">
    <span class="err" id="err"></span>
    <div class="row">
-    <button type="button" class="btn ghost" id="cancel" hidden>Annuleren</button>
+    <button type="button" class="btn ghost" id="cancel">Annuleren</button>
     <button class="btn" id="save">Taak toevoegen</button>
    </div>
   </div>
  </form>
- <section class="side">
- <div class="filters" id="filters"></div>
- <div id="list"></div>
- <p id="sync"></p>
- </section>
-</main>
+</div></div>
 <div id="copybox" hidden role="dialog" aria-modal="true" aria-labelledby="copy-h"><div>
  <h3 id="copy-h">Kopieer deze tekst</h3>
  <p>Automatisch kopiëren lukt hier niet. De tekst is geselecteerd: druk op Ctrl+C (Cmd+C op Mac) en plak hem in je mail.</p>
@@ -403,28 +429,31 @@ function render(){
  const q=$("q").value.trim(),ql=q.toLowerCase();
  const open=s=>items.filter(x=>x.section===s&&!x.done);
  $("c-task").textContent=open("task").length;$("c-exc").textContent=open("exc").length;
- const today=new Date().toDateString();
- const doneToday=items.filter(x=>x.done&&new Date(x.doneAt).toDateString()===today).length;
- $("stats").innerHTML=[[open("task").length,"open taken"],[open("exc").length,"open uitzonderingen"],[doneToday,"vandaag klaar"],[items.filter(x=>x.done).length,"totaal klaar"]].map(([n,l])=>`<div>${n}<small>${l}</small></div>`).join("");
  $("save").textContent=editId?"Wijziging opslaan":tab==="exc"?"Uitzondering toevoegen":"Taak toevoegen";
- $("cancel").hidden=!editId;
+ $("sheet-h").textContent=editId?(tab==="exc"?"Uitzondering bewerken":"Taak bewerken"):tab==="exc"?"Nieuwe uitzondering":"Nieuwe taak";
+ $("new-l").textContent=tab==="exc"?"Nieuwe uitzondering":"Nieuwe taak";
+ const nf=[filter,fKind,fLoc,fFix,fDriver].filter(Boolean).length;
+ $("filt-n").hidden=!nf;$("filt-n").textContent=nf;$("filt-btn").classList.toggle("on",!!nf);
  const pool=items.filter(x=>(!filter||x.type===filter)&&(!fKind||x.kind===fKind)&&(!fLoc||x.loc===fLoc)&&(!fFix||x.fix)&&(!fDriver||x.driver===fDriver));
  let html="";
  if(q){
   const hits=pool.filter(x=>[x.num,x.company,x.type,x.kind,x.loc,x.desc,x.driver,x.fix?"rechtzetting":"",fixText(x.fix)].join(" ").toLowerCase().includes(ql)).sort((a,b)=>a.done-b.done||order(a,b));
-  html=`<h2>Zoekresultaten <span>${hits.length} gevonden in taken, uitzonderingen en klaar</span></h2>`+(hits.length?`<ul>${hits.map(x=>row(x,q,true)).join("")}</ul>`:`<div class="empty">Niets gevonden voor “${esc(q)}”</div>`);
+  $("list-h").innerHTML=`Zoekresultaten <span>${hits.length}</span>`;
+  html=(hits.length?`<ul>${hits.map(x=>row(x,q,true)).join("")}</ul>`:`<div class="empty">Niets gevonden voor “${esc(q)}”</div>`);
  }else{
   const sec=pool.filter(x=>x.section===tab);
   const op=sec.filter(x=>!x.done).sort(order);
   const dn=sec.filter(x=>x.done).sort((a,b)=>b.doneAt-a.doneAt);
-  html=`<h2>${tab==="exc"?"Uitzonderingen":"Open taken"} <span>${op.length}</span></h2>`+(op.length?`<ul>${op.map(x=>row(x)).join("")}</ul>`:`<div class="empty">${tab==="exc"?"Geen open uitzonderingen":"Alles gedaan. Voeg een nieuwe taak toe met het formulier."}</div>`);
-  if(downloads){
+  $("list-h").innerHTML=`${tab==="exc"?"Uitzonderingen":"Open taken"} <span>${op.length}</span>`;
+  html=op.length?`<ul>${op.map(x=>row(x)).join("")}</ul>`:`<div class="empty">${tab==="exc"?"Geen open uitzonderingen":"Alles gedaan"}</div>`;
+  let exp="";
+  if(downloads&&dn.length){
    const n=exportList().length;
-   html+=`<div class="export"><div><b>PDF van afgewerkte taken</b><small>${n} taken en uitzonderingen, met de filters hierboven</small></div><div class="row">
+   exp=`<div class="export"><div><b>PDF van afgewerkte taken</b><small>${n} taken en uitzonderingen, met de gekozen filters</small></div><div class="row">
     <select id="exp-range" aria-label="Periode">${RANGES.map(([v,l])=>`<option value="${v}"${expRange===v?" selected":""}>${l}</option>`).join("")}</select>
     <button type="button" class="btn" id="exp-btn"${n&&!exporting?"":" disabled"}>${exporting?"PDF maken…":"PDF downloaden"}</button></div></div>`;
   }
-  if(dn.length)html+=`<details id="donebox" ${openDone?"open":""}><summary>Klaar (${dn.length})</summary><ul>${dn.map(x=>row(x)).join("")}</ul></details>`;
+  if(dn.length)html+=`<details id="donebox" ${openDone?"open":""}><summary>Klaar (${dn.length})</summary>${exp}<ul>${dn.map(x=>row(x)).join("")}</ul></details>`;
  }
  $("list").innerHTML=html;
  const d=$("donebox");if(d)d.ontoggle=()=>openDone=d.open;
@@ -504,7 +533,15 @@ $("drm").onclick=e=>{const b=e.target.closest("button");if(!b)return;
 $("drm").addEventListener("change",e=>{const n=e.target.dataset?.dt;if(n===undefined)return;if(e.target.value)dtypes[n]=e.target.value;else delete dtypes[n];saveDrivers();toast(e.target.value?`${n} rijdt met ${e.target.value}`:`Geen voertuig voor ${n}`)});
 $("drm").addEventListener("keydown",e=>{if(e.target.id!=="d-edit")return;if(e.key==="Enter"){e.preventDefault();saveEdit()}if(e.key==="Escape"){editDrv=null;drawDrivers()}});
 $("fix-btn").onclick=()=>{setFix(!fixOn);if(fixOn)$("fx-from-name").focus()};
-$("cancel").onclick=resetForm;
+$("cancel").onclick=()=>{resetForm();closeSheet()};
+let lastFocus=null;
+function openSheet(){lastFocus=document.activeElement;$("sheet").hidden=false;document.body.classList.add("locked");$("sheet").scrollTop=0;setTimeout(()=>$(editId?"f-co":"f-num").focus(),30)}
+function closeSheet(){$("sheet").hidden=true;document.body.classList.remove("locked");closeAc();(lastFocus&&document.contains(lastFocus)?lastFocus:$("new-btn")).focus()}
+$("new-btn").onclick=()=>{if(editId)resetForm();openSheet()};
+$("sheet-x").onclick=closeSheet;
+$("sheet").addEventListener("mousedown",e=>{if(e.target===$("sheet"))closeSheet()});
+$("sheet").addEventListener("keydown",e=>{if(e.key==="Escape"&&$("drv-list").hidden&&!editDrv){e.preventDefault();closeSheet()}},true);
+$("filt-btn").onclick=()=>{const f=$("filters");f.hidden=!f.hidden;$("filt-btn").setAttribute("aria-expanded",!f.hidden)};
 $("f").onsubmit=e=>{
  e.preventDefault();
  const num=$("f-num").value.trim(),company=$("f-co").value.trim(),desc=$("f-desc").value.trim();
@@ -519,7 +556,7 @@ $("f").onsubmit=e=>{
  if(driver&&!type&&dtypes[driver])setType(dtypes[driver]);
  const old=items.find(x=>x.id===editId);
  const it=old?{...old,num,company,type,kind,loc,desc,fix,driver}:{id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),num,company,type,kind,loc,desc,fix,driver,section:tab,done:false,created:Date.now(),doneAt:0};
- put(it);toast(old?"Wijziging opgeslagen":(tab==="exc"?"Uitzondering toegevoegd":"Taak toegevoegd"));resetForm();$("f-num").focus();
+ put(it);toast(old?"Wijziging opgeslagen":(tab==="exc"?"Uitzondering toegevoegd":"Taak toegevoegd"));resetForm();closeSheet();
 };
 $("list").addEventListener("change",e=>{if(e.target.id==="exp-range"){expRange=e.target.value;render()}});
 $("list").onclick=e=>{
@@ -530,7 +567,7 @@ $("list").onclick=e=>{
  const prev={...it};
  if(b.dataset.a==="toggle"){put({...it,done:!it.done,doneAt:it.done?0:Date.now()});toast(it.done?"Terug open gezet":`${it.num||it.company||"Taak"} staat bij klaar`,()=>put(prev))}
  if(b.dataset.a==="del"){del(id);toast(`${it.num||it.company||"Taak"} verwijderd`,()=>put(prev))}
- if(b.dataset.a==="edit"){editId=id;$("f-num").value=it.num||"";$("f-co").value=it.company||"";$("f-desc").value=it.desc||"";setType(it.type||"");setKind(it.kind||"");setLoc(it.loc||"");setFix(!!it.fix);fillFix(it.fix);setDriver(it.driver||"");$("q").value="";render();window.scrollTo({top:0,behavior:"smooth"});$("f-co").focus()}
+ if(b.dataset.a==="edit"){editId=id;$("f-num").value=it.num||"";$("f-co").value=it.company||"";$("f-desc").value=it.desc||"";setType(it.type||"");setKind(it.kind||"");setLoc(it.loc||"");setFix(!!it.fix);fillFix(it.fix);setDriver(it.driver||"");$("q").value="";render();openSheet()}
 };
 $("q").addEventListener("input",render);
 function setTab(t){tab=t;$("tab-task").setAttribute("aria-selected",t==="task");$("tab-exc").setAttribute("aria-selected",t==="exc");if(!editId)render();else resetForm()}

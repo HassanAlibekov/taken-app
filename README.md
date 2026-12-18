@@ -11,3 +11,5 @@ Gegevens worden in deze versie in de eigen browser bewaard (localStorage): elke 
 Met **CSV opslaan** neem je alles mee in één bestand (taken, chauffeurs en de laatste stand van de pagina). Met **CSV openen** ga je op een andere computer verder waar je gestopt was. Het bestand opent ook in Excel.
 
 Postcodes: openbare lijst van [jief/zipcode-belgium](https://github.com/jief/zipcode-belgium).
+
+Open taken kun je verslepen om zelf de volgorde te kiezen. Met **Automatisch sorteren** ga je terug naar de standaardvolgorde.

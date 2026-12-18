@@ -144,6 +144,14 @@ li.done .num,li.done .co{text-decoration:line-through;color:var(--mute)}
 .export .row{gap:8px}
 .export select{background:var(--panel2);border:1px solid var(--line);border-radius:22px;padding:0 14px;min-height:44px;font-size:15px;color:var(--ink)}
 .btn:disabled{opacity:.6;cursor:wait}
+.acts .grip{cursor:grab;touch-action:none}
+li.can{cursor:grab;-webkit-user-select:none;user-select:none}
+li.can .desc,li.can .fixv{cursor:auto;-webkit-user-select:text;user-select:text}
+li.drag{position:relative;z-index:5;cursor:grabbing;box-shadow:0 14px 34px #000,0 0 0 2px var(--lime)}
+body.dragging,body.dragging *{cursor:grabbing!important;-webkit-user-select:none!important;user-select:none!important}
+h2 .linkbtn{margin-left:auto;font-weight:400}
+@media(max-width:600px){li{grid-template-columns:44px minmax(0,1fr)}.acts{grid-column:2;margin-left:-11px;padding-top:0}.acts .grip{margin-left:auto}}
+#toast{width:max-content}
 .empty{padding:28px 16px;text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:20px}
 details summary{cursor:pointer;list-style:none;font-size:17px;font-weight:600;margin:26px 0 12px;color:var(--mute);min-height:44px;display:flex;align-items:center;gap:8px}
 details summary::before{content:"▸";transition:.15s}
@@ -388,6 +396,8 @@ async function del(id){
 
 const rank=(arr,v)=>{const i=arr.indexOf(v);return i<0?99:i};
 const order=(a,b)=>rank(LOCS,a.loc)-rank(LOCS,b.loc)||rank(TYPES.map(t=>t[0]),a.type)-rank(TYPES.map(t=>t[0]),b.type)||rank(KINDS,a.kind)-rank(KINDS,b.kind)||b.created-a.created;
+// zelf versleepte volgorde (pos) gaat voor; taken die nog geen plaats kregen staan bovenaan, automatisch gesorteerd
+const myOrder=(a,b)=>(a.pos?1:0)-(b.pos?1:0)||(a.pos||0)-(b.pos||0)||order(a,b);
 const color=t=>(TYPES.find(x=>x[0]===t)||["","--mute"])[1];
 $("types").innerHTML=TYPES.map(([t,c])=>`<button type="button" aria-pressed="false" data-t="${t}" style="--c:var(${c})">${t}</button>`).join("");
 $("kinds").innerHTML=KINDS.map(t=>`<button type="button" aria-pressed="false" data-t="${t}">${t}</button>`).join("");
@@ -416,8 +426,8 @@ const ICONS={
 const ico=(n,l)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${n==="up"||n==="down"?3.2:2}" stroke-linecap="round" stroke-linejoin="round" ${l?`role="img" aria-label="${l}"`:'aria-hidden="true"'}>${ICONS[n]}</svg>`;
 const fmt=ts=>new Date(ts).toLocaleString("nl-BE",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
 
-function row(it,q,showWhere){
- return `<li class="${it.done?"done":""}" data-id="${esc(it.id)}">
+function row(it,q,showWhere,can){
+ return `<li class="${it.done?"done":can?"can":""}" data-id="${esc(it.id)}">
   <button class="chk" data-a="toggle" aria-label="${it.done?"Terug openzetten":"Markeer als klaar"}"><span></span></button>
   <div class="body">
    <div class="head">${it.num?`<span class="num">${hl(it.num,q)}</span>`:""}${it.company?`<span class="co">${hl(it.company,q)}</span>`:""}${it.type?`<span class="tag" style="--c:var(${color(it.type)})">${hl(it.type,q)}</span>`:""}${it.kind?`<span class="tag o">${ico(it.kind==="Ophaling"?"up":"down")}${hl(it.kind,q)}</span>`:""}${it.loc?`<span class="tag o loc">${ico("pin")}${hl(it.loc,q)}</span>`:""}${it.driver?`<span class="tag o drv" title="Chauffeur">${ico("wheel","Chauffeur")}${hl(it.driver,q)}</span>`:""}${it.fix?`<span class="tag o loc">Rechtzetting</span>`:""}${showWhere?`<span class="where">${it.section==="exc"?"Uitzondering":"Taak"}</span>`:""}</div>
@@ -429,6 +439,7 @@ function row(it,q,showWhere){
    <button data-a="copy" aria-label="Kopieer voor mail" title="Kopieer voor mail"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg></button>
    <button data-a="edit" aria-label="Bewerken" title="Bewerken"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></button>
    <button data-a="del" aria-label="Verwijderen" title="Verwijderen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg></button>
+   ${can?`<button type="button" class="grip" aria-label="Verslepen, of verplaats met pijltje omhoog en omlaag" title="Sleep om te verplaatsen"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></svg></button>`:""}
   </div></li>`;
 }
 
@@ -448,9 +459,9 @@ function render(){
   html=`<h2>Zoekresultaten <span>${hits.length} gevonden in taken, uitzonderingen en klaar</span></h2>`+(hits.length?`<ul>${hits.map(x=>row(x,q,true)).join("")}</ul>`:`<div class="empty">Niets gevonden voor “${esc(q)}”</div>`);
  }else{
   const sec=pool.filter(x=>x.section===tab);
-  const op=sec.filter(x=>!x.done).sort(order);
+  const op=sec.filter(x=>!x.done).sort(myOrder);
   const dn=sec.filter(x=>x.done).sort((a,b)=>b.doneAt-a.doneAt);
-  html=`<h2>${tab==="exc"?"Uitzonderingen":"Open taken"} <span>${op.length}</span></h2>`+(op.length?`<ul>${op.map(x=>row(x)).join("")}</ul>`:`<div class="empty">${tab==="exc"?"Geen open uitzonderingen":"Alles gedaan. Voeg een nieuwe taak toe met het formulier."}</div>`);
+  html=`<h2>${tab==="exc"?"Uitzonderingen":"Open taken"} <span>${op.length}</span>${op.some(x=>x.pos)?`<button type="button" class="linkbtn" id="autosort">Automatisch sorteren</button>`:""}</h2>`+(op.length?`<ul id="openlist">${op.map(x=>row(x,"",false,op.length>1)).join("")}</ul>`:`<div class="empty">${tab==="exc"?"Geen open uitzonderingen":"Alles gedaan. Voeg een nieuwe taak toe met het formulier."}</div>`);
   if(downloads){
    const n=exportList().length;
    html+=`<div class="export"><div><b>PDF van afgewerkte taken</b><small>${n} taken en uitzonderingen, met de filters hierboven</small></div><div class="row">
@@ -557,6 +568,7 @@ $("f").onsubmit=e=>{
 $("list").addEventListener("change",e=>{if(e.target.id==="exp-range"){expRange=e.target.value;render()}});
 $("list").onclick=e=>{
  if(e.target.closest("#exp-btn"))return exportPdf();
+ if(e.target.closest("#autosort"))return setOrder(items.filter(x=>x.section===tab&&!x.done),false,"Weer automatisch gesorteerd");
  {const cb=e.target.closest("button[data-a=copy]");if(cb){const it=items.find(x=>x.id===cb.closest("li").dataset.id);if(it)copyTasks([it],false);return}}
  const b=e.target.closest("button[data-a]");if(!b)return;
  const id=b.closest("li").dataset.id,it=items.find(x=>x.id===id);if(!it)return;
@@ -565,6 +577,74 @@ $("list").onclick=e=>{
  if(b.dataset.a==="del"){del(id);toast(`${it.num||it.company||"Taak"} verwijderd`,()=>put(prev))}
  if(b.dataset.a==="edit"){editId=id;$("f-num").value=it.num||"";$("f-co").value=it.company||"";$("f-desc").value=it.desc||"";setType(it.type||"");setKind(it.kind||"");setLoc(it.loc||"");setFix(!!it.fix);fillFix(it.fix);setDriver(it.driver||"");$("q").value="";render();window.scrollTo({top:0,behavior:"smooth"});$("f-co").focus()}
 };
+// ---- open taken verslepen ----
+function setOrder(list,own,msg){
+ const old=new Map(items.map(x=>[x.id,x.pos])),put=m=>{items=items.map(x=>m.has(x.id)?{...x,pos:m.get(x.id)}:x);cache();render()};
+ put(new Map(list.map((x,i)=>[x.id,own?i+1:0])));
+ toast(msg,()=>put(old));
+}
+// zet de taak naast haar nieuwe buur, ook als een filter een deel van de lijst verbergt
+function dropAt(id,ids){
+ const all=items.filter(x=>x.section===tab&&!x.done).sort(myOrder),i=ids.indexOf(id),it=all.find(x=>x.id===id),rest=all.filter(x=>x.id!==id);
+ const at=i>0?rest.findIndex(x=>x.id===ids[i-1])+1:rest.findIndex(x=>x.id===ids[1]);
+ rest.splice(at,0,it);setOrder(rest,true,"Volgorde aangepast");
+}
+const idsNow=()=>[...$("openlist").children].map(l=>l.dataset.id);
+let dr=null;
+$("list").addEventListener("pointerdown",e=>{
+ const li=e.target.closest("li.can"),grip=e.target.closest(".grip");
+ if(!li||dr||e.button||!e.isPrimary)return;
+ if(!grip&&(e.pointerType!=="mouse"||e.target.closest("button,.desc,.fixv")))return;
+ dr={li,id:li.dataset.id,pid:e.pointerId,x:e.clientX,y:e.clientY,start:e.clientY+scrollY,on:false,before:idsNow().join()};
+});
+// de buren schuiven op, de versleepte kaart zelf blijft in de pagina staan (anders verliest een gsm de vinger)
+function dragMove(){
+ const {li}=dr;
+ const shift=()=>{li.style.transform=`translateY(${dr.y+scrollY-dr.start}px)`};
+ shift();
+ for(;;){
+  const r=li.getBoundingClientRect(),p=li.previousElementSibling,n=li.nextElementSibling,top=li.offsetTop;
+  const pr=p?.getBoundingClientRect(),nr=n?.getBoundingClientRect();
+  if(p&&r.top<pr.top+pr.height/2)li.after(p);
+  else if(n&&r.bottom>nr.top+nr.height/2)li.before(n);
+  else break;
+  dr.start+=li.offsetTop-top;shift();
+ }
+}
+function dragTick(){
+ if(!dr?.on)return;
+ const h=innerHeight,v=dr.y<70?dr.y-70:dr.y>h-70?dr.y-h+70:0;
+ if(v){scrollBy(0,v/5);dragMove()}
+ requestAnimationFrame(dragTick);
+}
+addEventListener("pointermove",e=>{
+ if(!dr||e.pointerId!==dr.pid)return;
+ if(!dr.on){
+  if(Math.hypot(e.clientX-dr.x,e.clientY-dr.y)<6)return;
+  dr.on=true;dr.li.classList.add("drag");document.body.classList.add("dragging");getSelection().removeAllRanges();dr.y=e.clientY;requestAnimationFrame(dragTick);
+ }
+ dr.y=e.clientY;dragMove();
+});
+function dragEnd(ok){
+ if(!dr)return;
+ const d=dr;dr=null;if(!d.on)return;
+ document.body.classList.remove("dragging");
+ const ids=idsNow();
+ if(ok&&ids.join()!==d.before)dropAt(d.id,ids);else render();
+}
+addEventListener("pointerup",e=>{if(dr&&e.pointerId===dr.pid)dragEnd(true)});
+addEventListener("pointercancel",e=>{if(dr&&e.pointerId===dr.pid)dragEnd(false)});
+addEventListener("blur",()=>dragEnd(false));
+addEventListener("keydown",e=>{
+ if(e.key==="Escape"&&dr)return dragEnd(false);
+ const g=e.target.closest?.(".grip"),up=e.key==="ArrowUp";
+ if(!g||dr||(!up&&e.key!=="ArrowDown"))return;
+ e.preventDefault();
+ const id=g.closest("li").dataset.id,ids=idsNow(),i=ids.indexOf(id),j=up?i-1:i+1;
+ if(j<0||j>=ids.length)return;
+ ids.splice(i,1);ids.splice(j,0,id);dropAt(id,ids);
+ $("openlist").children[j].querySelector(".grip").focus();
+});
 $("q").addEventListener("input",render);
 function setTab(t){tab=t;$("tab-task").setAttribute("aria-selected",t==="task");$("tab-exc").setAttribute("aria-selected",t==="exc");if(!editId)render();else resetForm()}
 $("tab-task").onclick=()=>setTab("task");$("tab-exc").onclick=()=>setTab("exc");
@@ -689,14 +769,14 @@ if(!window.claude?.use){
 
 // ---- CSV: alles in één bestand meenemen naar een andere pc ----
 const COLS=["Soort","Status","Leverbonnummer","Bedrijf","Type","Levering/ophaling","Vestiging","Chauffeur","Beschrijving",
- "Van bedrijf","Van straat","Van postcode","Van stad","Naar bedrijf","Naar straat","Naar postcode","Naar stad","Toegevoegd","Klaar op","ID"];
+ "Van bedrijf","Van straat","Van postcode","Van stad","Naar bedrijf","Naar straat","Naar postcode","Naar stad","Toegevoegd","Klaar op","ID","Volgorde"];
 const FIXC=[["from","name"],["from","street"],["from","zip"],["from","city"],["to","name"],["to","street"],["to","zip"],["to","city"]];
 // een ' voor = + - @ voorkomt dat Excel tekst als formule uitvoert
 const cell=v=>{v=String(v??"");if(/^'*[=+\-@\t\r]/.test(v))v="'"+v;return /[";\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
 const iso=t=>t?new Date(t).toISOString():"";
 function toCsv(){
  const rows=[COLS];
- for(const x of [...items].sort((a,b)=>a.done-b.done||order(a,b)))rows.push([x.section==="exc"?"Uitzondering":"Taak",x.done?"Klaar":"Open",x.num,x.company,x.type,x.kind,x.loc,x.driver,x.desc,...FIXC.map(([s,k])=>x.fix?.[s]?.[k]),iso(x.created),iso(x.doneAt),x.id]);
+ for(const x of [...items].sort((a,b)=>a.done-b.done||myOrder(a,b)))rows.push([x.section==="exc"?"Uitzondering":"Taak",x.done?"Klaar":"Open",x.num,x.company,x.type,x.kind,x.loc,x.driver,x.desc,...FIXC.map(([s,k])=>x.fix?.[s]?.[k]),iso(x.created),iso(x.doneAt),x.id,x.pos||""]);
  for(const n of drivers){const r=Array(COLS.length).fill("");r[0]="Chauffeur";r[4]=dtypes[n]||"";r[7]=n;rows.push(r)}
  const r=Array(COLS.length).fill("");r[0]="Laatste stand";r[8]=JSON.stringify(getView());rows.push(r);
  return "\ufeff"+rows.map(r=>r.map(cell).join(";")).join("\r\n")+"\r\n";
@@ -730,7 +810,7 @@ function fromCsv(t){
   FIXC.forEach(([s,f],i)=>fix[s][f]=g(9+i));
   const id=/^[\w-]{1,64}$/.test(g(19))?g(19):Date.now().toString(36)+n.toString(36)+Math.random().toString(36).slice(2,6),done=g(1).toLowerCase()==="klaar",created=time(g(17))||Date.now()-n;
   out.items.set(id,{id,num:num?num.padStart(8,"0").slice(0,8):"",company:g(3),type:one(g(4),T),kind:one(g(5),KINDS),loc:one(g(6),LOCS),desc:g(8).replace(/\r\n/g,"\n"),
-   fix:FIXC.some(([s,f])=>fix[s][f])?fix:null,driver:norm(g(7)),section:k==="taak"?"task":"exc",done,created,doneAt:done?time(g(18))||created:0});
+   fix:FIXC.some(([s,f])=>fix[s][f])?fix:null,driver:norm(g(7)),section:k==="taak"?"task":"exc",done,created,doneAt:done?time(g(18))||created:0,pos:Math.max(0,parseInt(g(20),10)||0)});
  });
  out.items=[...out.items.values()];
  for(const x of out.items)if(x.driver&&!out.drivers.some(d=>d.toLowerCase()===x.driver.toLowerCase()))out.drivers.push(x.driver);

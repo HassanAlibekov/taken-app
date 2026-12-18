@@ -182,7 +182,7 @@ main.wrap>form{margin-top:8px}
 @media(min-width:1100px){
  .wrap{max-width:1440px}
  main.wrap{display:grid;grid-template-columns:minmax(440px,560px) minmax(0,1fr);gap:28px;align-items:start}
- main.wrap>form{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto;grid-column:1;grid-row:1;margin-top:0}
+ main.wrap>form{position:sticky;top:calc(16px + var(--al,0px));max-height:calc(100vh - 32px - var(--al,0px));overflow:auto;grid-column:1;grid-row:1;margin-top:0}
  main.wrap>.side{grid-column:2;grid-row:1}
  .side>.filters{margin-top:0}
  .side h2:first-of-type{margin-top:18px}
@@ -196,6 +196,27 @@ main.wrap>form{margin-top:8px}
 .files svg{width:16px;height:16px}
 @media(max-width:600px){.files{margin-top:0}}
 body.drop::after{content:"Laat het CSV-bestand hier los";position:fixed;inset:12px;border:2px dashed var(--lime);border-radius:22px;background:#000c;display:grid;place-items:center;font-size:20px;font-weight:600;z-index:40;pointer-events:none}
+#alerts{position:sticky;top:0;z-index:7;background:var(--bg)}
+#alerts:empty{display:none}
+#alerts .wrap{display:grid;gap:8px;padding:10px 16px;max-height:45vh;overflow-y:auto}
+@media(max-width:600px){#alerts .wrap{max-height:170px}}
+.al{display:flex;align-items:center;gap:12px;border:1px solid #6b5a1c;background:#1d1a0d;border-radius:18px;padding:8px 8px 8px 16px}
+.al svg{width:20px;height:20px;flex:none;color:#ffd166}
+.al div{flex:1;overflow-wrap:anywhere}
+.al b{font-weight:600}
+.al small{display:block;font-size:13px;color:#cfcabb}
+.al button{flex:none;min-height:44px;padding:0 18px;border-radius:22px;border:1px solid currentColor;background:none;color:inherit;font-weight:600;cursor:pointer}
+.al.soon{border-color:#ff9f43;animation:alblink 1.2s steps(1) infinite}
+.al.late{background:#c62f22;border-color:#c62f22;color:#fff}
+.al.late small,.al.late svg{color:#fff}
+@keyframes alblink{0%,100%{background:#ff9f43;color:#140c02}50%{background:#2a1a08;color:#ffb366}}
+.al.soon small,.al.soon svg{color:inherit}
+@media(prefers-reduced-motion:reduce){.al.soon{animation:none;background:#ff9f43;color:#140c02}}
+.tag.when{color:#ffd166;border-color:#6b5a1c}
+#when{display:grid;gap:10px}
+#when[hidden],#when [hidden]{display:none}
+#when input{background:var(--panel2);border:1px solid var(--line);border-radius:16px;padding:8px 14px;min-height:44px;font:inherit;font-size:16px;color:var(--ink)}
+#w-days button{padding:8px 13px}
 #ask{position:fixed;inset:0;background:#000b;display:grid;place-items:center;z-index:20;padding:16px}
 #ask[hidden]{display:none}
 #ask>div{background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:20px;width:min(520px,100%);display:grid;gap:14px}
@@ -229,6 +250,7 @@ body.drop::after{content:"Laat het CSV-bestand hier los";position:fixed;inset:12
   </div>
  </div>
 </header>
+<div id="alerts" role="region" aria-label="Herinneringen" aria-live="polite"></div>
 <main class="wrap">
  <form id="f" autocomplete="off">
   <div>
@@ -270,6 +292,19 @@ body.drop::after{content:"Laat het CSV-bestand hier los";position:fixed;inset:12
     <label>Vestiging (verplicht)</label>
     <div class="types" id="locs"></div>
    </div>
+  </div>
+  <div class="full when" id="when" hidden>
+   <div>
+    <label>Herinnering: wanneer moet het gebeurd zijn?</label>
+    <div class="types plain" id="w-part"></div>
+   </div>
+   <input type="time" id="w-time" aria-label="Uur" hidden>
+   <div id="w-rest" hidden>
+    <label>Welke dag</label>
+    <div class="types plain" id="w-rep"></div>
+   </div>
+   <input type="date" id="w-date" aria-label="Datum" hidden>
+   <div class="types plain" id="w-days" hidden></div>
   </div>
   <div class="full">
    <button type="button" class="fixbtn" id="fix-btn" aria-pressed="false" aria-controls="fix"><span></span>Rechtzetting adres</button>
@@ -400,6 +435,67 @@ async function del(id){
 
 const rank=(arr,v)=>{const i=arr.indexOf(v);return i<0?99:i};
 const order=(a,b)=>rank(LOCS,a.loc)-rank(LOCS,b.loc)||rank(TYPES.map(t=>t[0]),a.type)-rank(TYPES.map(t=>t[0]),b.type)||rank(KINDS,a.kind)-rank(KINDS,b.kind)||b.created-a.created;
+// ---- herinneringen bij uitzonderingen: {part,time,rep,date,days} ----
+const PARTS=[["vm","Voormiddag"],["nm","Namiddag"],["uur","Eigen uur"]],REPS=[["once","Eén dag"],["work","Elke werkdag"],["days","Vaste dagen"]],DAYS=["ma","di","wo","do","vr","za","zo"];
+const PTIME={vm:"12:00",nm:"17:00"},SOON=60*6e4;
+let wPart="",wRep="once",wDays=[];
+const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const dayNo=d=>(d.getDay()+6)%7+1;
+const isTime=t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t),isDate=d=>/^\d{4}-\d\d-\d\d$/.test(d)&&!isNaN(Date.parse(d));
+// maakt er een geldige herinnering van, of null
+function cleanWhen(w){
+ if(!w||typeof w!=="object")return null;
+ const part=PARTS.some(p=>p[0]===w.part)?w.part:"",time=PTIME[part]||w.time;
+ if(!part||!isTime(time))return null;
+ const days=[...new Set(Array.isArray(w.days)?w.days:[])].filter(n=>n>=1&&n<=7).sort();
+ if(w.rep==="work")return {part,time,rep:"work",date:"",days:[]};
+ if(w.rep==="days")return days.length?{part,time,rep:"days",date:"",days}:null;
+ return isDate(w.date)?{part,time,rep:"once",date:w.date,days:[]}:null;
+}
+const dm=d=>new Date(d+"T12:00").toLocaleDateString("nl-BE",{weekday:"short",day:"numeric",month:"short"});
+const whenText=w=>!w?"":`${w.rep==="work"?"elke werkdag":w.rep==="days"?"elke "+w.days.map(n=>DAYS[n-1]).join(", "):dm(w.date)} · voor ${w.time}`;
+// staat deze uitzondering nu in de balk? calm = vandaag, soon = laatste uur, late = voorbij
+function dueNow(x,now=new Date()){
+ const w=x.when;if(!w||x.done||x.section!=="exc")return null;
+ const today=ymd(now),n=dayNo(now);
+ const day=w.rep==="once"?(w.date<=today?w.date:""):(w.rep==="work"?n<6:w.days.includes(n))?today:"";
+ if(!day||x.ack===day)return null;
+ const at=new Date(day+"T"+w.time).getTime(),left=at-now;
+ return {x,day,at,today:day===today,state:left<=0?"late":left<=SOON?"soon":"calm"};
+}
+let alHtml=null;
+function drawAlerts(){
+ const list=items.map(x=>dueNow(x)).filter(Boolean).sort((a,b)=>a.at-b.at);
+ const html=list.length?`<div class="wrap">${list.map(({x,at,today,day,state})=>{
+  const title=x.company||x.num||x.desc||"Uitzondering",sub=[x.kind,x.company||x.num?x.desc:"",x.driver,x.loc].filter(Boolean).join(" · "),min=Math.ceil((at-Date.now())/6e4);
+  const t=state==="late"?`te laat, moest ${today?"":dm(day)+" "}voor ${x.when.time}`:state==="soon"?`voor ${x.when.time}, nog ${min} min`:`vandaag voor ${x.when.time}`;
+  return `<div class="al ${state}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.01"/></svg><div><b>${esc(title)}</b> · ${esc(t)}${sub?`<small>${esc(sub)}</small>`:""}</div><button type="button" data-ok="${esc(x.id)}" data-day="${day}">In orde</button></div>`}).join("")}</div>`:"";
+ if(html===alHtml)return; // niets veranderd: het knipperen loopt gewoon door
+ alHtml=html;$("alerts").innerHTML=html;
+ document.documentElement.style.setProperty("--al",$("alerts").offsetHeight+"px");
+}
+$("alerts").onclick=e=>{
+ const b=e.target.closest("[data-ok]"),x=b&&items.find(i=>i.id===b.dataset.ok);if(!x)return;
+ const prev={...x},once=x.when.rep==="once",name=x.company||x.num||"Herinnering";
+ put(once?{...x,ack:b.dataset.day,done:true,doneAt:Date.now()}:{...x,ack:b.dataset.day});
+ toast(once?`${name} is in orde en staat bij klaar`:`${name} is in orde voor vandaag`,()=>put(prev));
+};
+setInterval(drawAlerts,10000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)drawAlerts()});
+addEventListener("resize",()=>document.documentElement.style.setProperty("--al",$("alerts").offsetHeight+"px"));
+const whenOn=()=>(items.find(x=>x.id===editId)?.section||tab)==="exc";
+const chips=(list,on)=>list.map(([v,l])=>`<button type="button" data-v="${v}" aria-pressed="${on(v)}">${l}</button>`).join("");
+function drawWhen(){
+ $("w-part").innerHTML=chips(PARTS,v=>v===wPart);$("w-rep").innerHTML=chips(REPS,v=>v===wRep);
+ $("w-days").innerHTML=chips(DAYS.map((d,i)=>[i+1,d]),v=>wDays.includes(v));
+ $("w-time").hidden=wPart!=="uur";$("w-rest").hidden=!wPart;$("w-date").hidden=!wPart||wRep!=="once";$("w-days").hidden=!wPart||wRep!=="days";
+}
+function fillWhen(w){wPart=w?.part||"";wRep=w?.rep||"once";wDays=[...(w?.days||[])];$("w-time").value=w?.time||"";$("w-date").value=w?.date||ymd(new Date());drawWhen()}
+const rawWhen=()=>({part:wPart,time:$("w-time").value,rep:wRep,date:$("w-date").value,days:[...wDays]});
+$("w-part").onclick=e=>{const b=e.target.closest("button");if(!b)return;wPart=wPart===b.dataset.v?"":b.dataset.v;drawWhen();if(wPart==="uur")$("w-time").focus()};
+$("w-rep").onclick=e=>{const b=e.target.closest("button");if(b){wRep=b.dataset.v;drawWhen()}};
+$("w-days").onclick=e=>{const b=e.target.closest("button");if(!b)return;const n=+b.dataset.v;wDays=wDays.includes(n)?wDays.filter(x=>x!==n):[...wDays,n];drawWhen()};
+fillWhen(null);
 // zelf versleepte volgorde (pos) gaat voor; taken die nog geen plaats kregen staan bovenaan, automatisch gesorteerd
 const myOrder=(a,b)=>(a.pos?1:0)-(b.pos?1:0)||(a.pos||0)-(b.pos||0)||order(a,b);
 // sorteerkeuze per tabblad; "own" = zelf versleept (zonder versleepte taken is dat gewoon op locatie)
@@ -435,6 +531,7 @@ function setKind(t){kind=t;pick("kinds",t)}
 function setLoc(t){loc=t;pick("locs",t)}
 function hl(s,q){s=esc(s);if(!q)return s;const r=new RegExp("("+esc(q).replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+")","gi");return s.replace(r,"<mark>$1</mark>")}
 const ICONS={
+ clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
  wheel:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 14.5V21M9.7 11.2 3.2 9.8M14.3 11.2l6.5-1.4"/>',
  down:'<path d="M12 4v16M5 13l7 7 7-7"/>',
  up:'<path d="M12 20V4M5 11l7-7 7 7"/>',
@@ -447,7 +544,7 @@ function row(it,q,showWhere,can){
  return `<li class="${it.done?"done":can?"can":""}" data-id="${esc(it.id)}">
   <button class="chk" data-a="toggle" aria-label="${it.done?"Terug openzetten":"Markeer als klaar"}"><span></span></button>
   <div class="body">
-   <div class="head">${it.num?`<span class="num">${hl(it.num,q)}</span>`:""}${it.company?`<span class="co">${hl(it.company,q)}</span>`:""}${lead?`<span class="co lead">${hl(it.desc,q)}</span>`:""}${it.driver?`<span class="tag o drv" title="Chauffeur">${ico("wheel","Chauffeur")}${hl(it.driver,q)}</span>`:""}${it.type?`<span class="tag" style="--c:var(${color(it.type)})">${hl(it.type,q)}</span>`:""}${it.kind?`<span class="tag o">${ico(it.kind==="Ophaling"?"up":"down")}${hl(it.kind,q)}</span>`:""}${it.loc?`<span class="tag o loc">${ico("pin")}${hl(it.loc,q)}</span>`:""}${it.fix?`<span class="tag o loc">Rechtzetting</span>`:""}${showWhere?`<span class="where">${it.section==="exc"?"Uitzondering":"Taak"}</span>`:""}</div>
+   <div class="head">${it.num?`<span class="num">${hl(it.num,q)}</span>`:""}${it.company?`<span class="co">${hl(it.company,q)}</span>`:""}${lead?`<span class="co lead">${hl(it.desc,q)}</span>`:""}${it.driver?`<span class="tag o drv" title="Chauffeur">${ico("wheel","Chauffeur")}${hl(it.driver,q)}</span>`:""}${it.type?`<span class="tag" style="--c:var(${color(it.type)})">${hl(it.type,q)}</span>`:""}${it.kind?`<span class="tag o">${ico(it.kind==="Ophaling"?"up":"down")}${hl(it.kind,q)}</span>`:""}${it.loc?`<span class="tag o loc">${ico("pin")}${hl(it.loc,q)}</span>`:""}${it.fix?`<span class="tag o loc">Rechtzetting</span>`:""}${it.when?`<span class="tag o when">${ico("clock","Herinnering")}${hl(whenText(it.when),q)}</span>`:""}${showWhere?`<span class="where">${it.section==="exc"?"Uitzondering":"Taak"}</span>`:""}</div>
    ${it.fix?`<div class="fixv">${SIDES.map(([s,l],i)=>{const a=it.fix[s]||{};return (i?"<span>→</span>":"")+`<div><small>${i?"Naar":"Van"}</small><b>${hl(a.name,q)}</b><br>${hl(a.street,q)}<br>${hl(a.zip,q)} ${hl(a.city,q)}</div>`}).join("")}</div>`:""}
    ${it.desc&&!lead?`<div class="desc">${hl(it.desc,q)}</div>`:""}
    <div class="meta">${it.done?"Klaar op "+fmt(it.doneAt):"Toegevoegd "+fmt(it.created)}</div>
@@ -468,11 +565,11 @@ function render(){
  const doneToday=items.filter(x=>x.done&&new Date(x.doneAt).toDateString()===today).length;
  $("stats").innerHTML=[[open("task").length,"open taken"],[open("exc").length,"open uitzonderingen"],[doneToday,"vandaag klaar"],[items.filter(x=>x.done).length,"totaal klaar"]].map(([n,l])=>`<div>${n}<small>${l}</small></div>`).join("");
  $("save").textContent=editId?"Wijziging opslaan":tab==="exc"?"Uitzondering toevoegen":"Taak toevoegen";
- $("cancel").hidden=!editId;
+ $("cancel").hidden=!editId;$("when").hidden=!whenOn();drawAlerts();
  const pool=items.filter(x=>(!filter||x.type===filter)&&(!fKind||x.kind===fKind)&&(!fLoc||x.loc===fLoc)&&(!fFix||x.fix)&&(!fDriver||x.driver===fDriver));
  let html="";
  if(q){
-  const hits=pool.filter(x=>[x.num,x.company,x.type,x.kind,x.loc,x.desc,x.driver,x.fix?"rechtzetting":"",fixText(x.fix)].join(" ").toLowerCase().includes(ql)).sort((a,b)=>a.done-b.done||order(a,b));
+  const hits=pool.filter(x=>[x.num,x.company,x.type,x.kind,x.loc,x.desc,x.driver,x.fix?"rechtzetting":"",fixText(x.fix),x.when?"herinnering "+whenText(x.when):""].join(" ").toLowerCase().includes(ql)).sort((a,b)=>a.done-b.done||order(a,b));
   html=`<h2>Zoekresultaten <span>${hits.length} gevonden in taken, uitzonderingen en klaar</span></h2>`+(hits.length?`<ul>${hits.map(x=>row(x,q,true)).join("")}</ul>`:`<div class="empty">Niets gevonden voor “${esc(q)}”</div>`);
  }else{
   const sec=pool.filter(x=>x.section===tab);
@@ -494,7 +591,7 @@ function render(){
 function toast(t,fn){$("toast-t").textContent=t;undoFn=fn;$("toast-u").hidden=!fn;$("toast").classList.add("on");clearTimeout(toastT);toastT=setTimeout(()=>$("toast").classList.remove("on"),5000)}
 $("toast-u").onclick=()=>{undoFn&&undoFn();$("toast").classList.remove("on")};
 
-function resetForm(){editId=null;$("f-num").value="";$("f-co").value="";$("f-desc").value="";setType("");setKind("");setLoc("");setFix(false);fillFix(null);setDriver("");$("err").textContent="";render()}
+function resetForm(){editId=null;$("f-num").value="";$("f-co").value="";$("f-desc").value="";setType("");setKind("");setLoc("");setFix(false);fillFix(null);setDriver("");fillWhen(null);$("err").textContent="";render()}
 
 $("f-num").addEventListener("input",e=>{e.target.value=e.target.value.replace(/\D/g,"").slice(0,8)});
 $("types").onclick=e=>{const b=e.target.closest("button");if(b)setType(type===b.dataset.t?"":b.dataset.t)};
@@ -584,6 +681,8 @@ $("f").onsubmit=e=>{
  const num=$("f-num").value.trim(),company=$("f-co").value.trim(),desc=$("f-desc").value.trim();
  if(num&&!/^\d{8}$/.test(num))return $("err").textContent="Laat het leverbonnummer leeg of vul precies 8 cijfers in.",$("f-num").focus();
  if(!loc)return $("err").textContent="Kies TSP Kortrijk of TSP Charleroi.";
+ const hasWhen=whenOn()&&!!wPart,when=hasWhen?cleanWhen(rawWhen()):null;
+ if(hasWhen&&!when)return $("err").textContent=wPart==="uur"&&!$("w-time").value?"Vul het uur van de herinnering in.":wRep==="days"?"Kies minstens één dag voor de herinnering.":"Kies een datum voor de herinnering.";
  let fix=null;
  if(fixOn){
   fix=readFix();
@@ -592,7 +691,7 @@ $("f").onsubmit=e=>{
  driver=addDriverName($("f-drv").value);
  if(driver&&!type&&dtypes[driver])setType(dtypes[driver]);
  const old=items.find(x=>x.id===editId);
- const it=old?{...old,num,company,type,kind,loc,desc,fix,driver}:{id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),num,company,type,kind,loc,desc,fix,driver,section:tab,done:false,created:Date.now(),doneAt:0};
+ const it=old?{...old,num,company,type,kind,loc,desc,fix,driver,when,ack:JSON.stringify(when)===JSON.stringify(old.when||null)?old.ack||"":""}:{id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),num,company,type,kind,loc,desc,fix,driver,when,ack:"",section:tab,done:false,created:Date.now(),doneAt:0};
  put(it);toast(old?"Wijziging opgeslagen":(tab==="exc"?"Uitzondering toegevoegd":"Taak toegevoegd"));resetForm();$("f-num").focus();
 };
 $("list").addEventListener("change",e=>{if(e.target.id==="exp-range"){expRange=e.target.value;render()}if(e.target.id==="sortsel"){sortBy[tab]=e.target.value;render();$("sortsel").focus()}});
@@ -604,7 +703,7 @@ $("list").onclick=e=>{
  const prev={...it};
  if(b.dataset.a==="toggle"){put({...it,done:!it.done,doneAt:it.done?0:Date.now()});toast(it.done?"Terug open gezet":`${it.num||it.company||"Taak"} staat bij klaar`,()=>put(prev))}
  if(b.dataset.a==="del"){del(id);toast(`${it.num||it.company||"Taak"} verwijderd`,()=>put(prev))}
- if(b.dataset.a==="edit"){editId=id;$("f-num").value=it.num||"";$("f-co").value=it.company||"";$("f-desc").value=it.desc||"";setType(it.type||"");setKind(it.kind||"");setLoc(it.loc||"");setFix(!!it.fix);fillFix(it.fix);setDriver(it.driver||"");$("q").value="";render();window.scrollTo({top:0,behavior:"smooth"});$("f-co").focus()}
+ if(b.dataset.a==="edit"){editId=id;fillWhen(it.when);$("f-num").value=it.num||"";$("f-co").value=it.company||"";$("f-desc").value=it.desc||"";setType(it.type||"");setKind(it.kind||"");setLoc(it.loc||"");setFix(!!it.fix);fillFix(it.fix);setDriver(it.driver||"");$("q").value="";render();window.scrollTo({top:0,behavior:"smooth"});$("f-co").focus()}
 };
 // ---- open taken verslepen ----
 function setOrder(list){
@@ -780,7 +879,7 @@ if(window.claude?.use){
 // ---- Laatste stand van de pagina (tabblad, filters, zoekterm, half ingevuld formulier, plaats op de pagina) ----
 const VKEY="taken-view-v1";
 const getView=()=>({tab,sort:{...sortBy},filter,fKind,fLoc,fFix,fDriver,expRange,openDone,editId,q:$("q").value,scroll:Math.round(scrollY),
- form:{num:$("f-num").value,company:$("f-co").value,desc:$("f-desc").value,driver:$("f-drv").value,type,kind,loc,fixOn,fix:readFix()}});
+ form:{num:$("f-num").value,company:$("f-co").value,desc:$("f-desc").value,driver:$("f-drv").value,type,kind,loc,fixOn,fix:readFix(),when:rawWhen()}});
 function setView(v){
  if(!v||typeof v!=="object")return;
  const one=(x,list)=>list.includes(x)?x:"",str=x=>typeof x==="string"?x:"",T=TYPES.map(t=>t[0]),f=v.form||{};
@@ -792,6 +891,7 @@ function setView(v){
  editId=items.some(x=>x.id===v.editId)?v.editId:null;
  $("q").value=str(v.q);$("f-num").value=str(f.num).replace(/\D/g,"").slice(0,8);$("f-co").value=str(f.company);$("f-desc").value=str(f.desc);
  setDriver(str(f.driver));setType(one(f.type,T));setKind(one(f.kind,KINDS));setLoc(one(f.loc,LOCS));setFix(!!f.fixOn);fillFix(f.fix);
+ const w=f.when;fillWhen(w&&PARTS.some(p=>p[0]===w.part)?{part:w.part,time:str(w.time),rep:one(w.rep,REPS.map(r=>r[0]))||"once",date:str(w.date),days:(Array.isArray(w.days)?w.days:[]).filter(n=>n>=1&&n<=7)}:null);
  drawFilters();render();requestAnimationFrame(()=>scrollTo(0,+v.scroll||0));
 }
 let viewT;
@@ -806,14 +906,22 @@ if(!window.claude?.use){
 
 // ---- CSV: alles in één bestand meenemen naar een andere pc ----
 const COLS=["Soort","Status","Leverbonnummer","Bedrijf","Type","Levering/ophaling","Vestiging","Chauffeur","Beschrijving",
- "Van bedrijf","Van straat","Van postcode","Van stad","Naar bedrijf","Naar straat","Naar postcode","Naar stad","Toegevoegd","Klaar op","ID","Volgorde"];
+ "Van bedrijf","Van straat","Van postcode","Van stad","Naar bedrijf","Naar straat","Naar postcode","Naar stad","Toegevoegd","Klaar op","ID","Volgorde","Herinnering","Herinnering dag","In orde op"];
 const FIXC=[["from","name"],["from","street"],["from","zip"],["from","city"],["to","name"],["to","street"],["to","zip"],["to","city"]];
 // een ' voor = + - @ voorkomt dat Excel tekst als formule uitvoert
 const cell=v=>{v=String(v??"");if(/^'*[=+\-@\t\r]/.test(v))v="'"+v;return /[";\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
 const iso=t=>t?new Date(t).toISOString():"";
+const whenCells=({when:w,ack})=>w?[w.part==="uur"?w.time:w.part==="vm"?"voormiddag":"namiddag",w.rep==="work"?"elke werkdag":w.rep==="days"?w.days.map(n=>DAYS[n-1]).join("+"):w.date,ack||""]:["","",""];
+// Excel maakt van 2026-12-19 soms 19/12/2026 en van 09:30 soms 9:30:00
+const csvDate=v=>{const m=/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/.exec(v);return m?`${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`:v.slice(0,10)};
+function readWhen(a,b){
+ a=a.toLowerCase();b=b.toLowerCase();if(!a)return null;
+ const t=/^(\d{1,2}):(\d\d)/.exec(a),days=b.split(/[+,\s]+/).map(d=>DAYS.indexOf(d)+1).filter(Boolean);
+ return cleanWhen({part:a==="voormiddag"?"vm":a==="namiddag"?"nm":t?"uur":"",time:t?t[1].padStart(2,"0")+":"+t[2]:"",rep:b==="elke werkdag"?"work":days.length?"days":"once",date:csvDate(b),days});
+}
 function toCsv(){
  const rows=[COLS];
- for(const x of [...items].sort((a,b)=>a.done-b.done||myOrder(a,b)))rows.push([x.section==="exc"?"Uitzondering":"Taak",x.done?"Klaar":"Open",x.num,x.company,x.type,x.kind,x.loc,x.driver,x.desc,...FIXC.map(([s,k])=>x.fix?.[s]?.[k]),iso(x.created),iso(x.doneAt),x.id,x.pos||""]);
+ for(const x of [...items].sort((a,b)=>a.done-b.done||myOrder(a,b)))rows.push([x.section==="exc"?"Uitzondering":"Taak",x.done?"Klaar":"Open",x.num,x.company,x.type,x.kind,x.loc,x.driver,x.desc,...FIXC.map(([s,k])=>x.fix?.[s]?.[k]),iso(x.created),iso(x.doneAt),x.id,x.pos||"",...whenCells(x)]);
  for(const n of drivers){const r=Array(COLS.length).fill("");r[0]="Chauffeur";r[4]=dtypes[n]||"";r[7]=n;rows.push(r)}
  const r=Array(COLS.length).fill("");r[0]="Laatste stand";r[8]=JSON.stringify(getView());rows.push(r);
  return "\ufeff"+rows.map(r=>r.map(cell).join(";")).join("\r\n")+"\r\n";
@@ -847,7 +955,7 @@ function fromCsv(t){
   FIXC.forEach(([s,f],i)=>fix[s][f]=g(9+i));
   const id=/^[\w-]{1,64}$/.test(g(19))?g(19):Date.now().toString(36)+n.toString(36)+Math.random().toString(36).slice(2,6),done=g(1).toLowerCase()==="klaar",created=time(g(17))||Date.now()-n;
   out.items.set(id,{id,num:num?num.padStart(8,"0").slice(0,8):"",company:g(3),type:one(g(4),T),kind:one(g(5),KINDS),loc:one(g(6),LOCS),desc:g(8).replace(/\r\n/g,"\n"),
-   fix:FIXC.some(([s,f])=>fix[s][f])?fix:null,driver:norm(g(7)),section:k==="taak"?"task":"exc",done,created,doneAt:done?time(g(18))||created:0,pos:Math.max(0,parseInt(g(20),10)||0)});
+   fix:FIXC.some(([s,f])=>fix[s][f])?fix:null,driver:norm(g(7)),section:k==="taak"?"task":"exc",done,created,doneAt:done?time(g(18))||created:0,pos:Math.max(0,parseInt(g(20),10)||0),when:k==="taak"?null:readWhen(g(21),g(22)),ack:isDate(csvDate(g(23)))?csvDate(g(23)):""});
  });
  out.items=[...out.items.values()];
  for(const x of out.items)if(x.driver&&!out.drivers.some(d=>d.toLowerCase()===x.driver.toLowerCase()))out.drivers.push(x.driver);
@@ -871,7 +979,7 @@ async function openCsv(file){
   try{t=new TextDecoder("utf-8",{fatal:true}).decode(buf)}catch(e){t=new TextDecoder("windows-1252").decode(buf)}
   d=fromCsv(t);
  }catch(e){return toast("Dit is geen CSV-bestand van deze app")}
- const key=x=>JSON.stringify([x.id,x.num,x.company,x.type,x.kind,x.loc,x.desc,x.driver,x.section,x.done,fixText(x.fix)]),inFile=new Set(d.items.map(key));
+ const key=x=>JSON.stringify([x.id,x.num,x.company,x.type,x.kind,x.loc,x.desc,x.driver,x.section,x.done,fixText(x.fix),whenText(x.when)]),inFile=new Set(d.items.map(key));
  let how="all";
  if(items.some(x=>!inFile.has(key(x)))){
   how=await ask(`In het bestand: ${d.items.length} taken. Hier: ${items.length}. Samenvoegen houdt de taken die alleen hier staan. Vervangen toont enkel het bestand.`);

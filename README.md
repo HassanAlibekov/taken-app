@@ -12,4 +12,4 @@ Met **CSV opslaan** neem je alles mee in één bestand (taken, chauffeurs en de 
 
 Postcodes: openbare lijst van [jief/zipcode-belgium](https://github.com/jief/zipcode-belgium).
 
-Open taken kun je verslepen om zelf de volgorde te kiezen. Met **Automatisch sorteren** ga je terug naar de standaardvolgorde.
+Open taken kun je verslepen om zelf de volgorde te kiezen. Boven de lijst kies je om te sorteren op locatie, chauffeur, levering/ophaling of voertuig.

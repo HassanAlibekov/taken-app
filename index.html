@@ -152,7 +152,8 @@ li.can .desc,li.can .fixv{cursor:auto;-webkit-user-select:text;user-select:text}
 li.drag{position:relative;z-index:5;cursor:grabbing;box-shadow:0 14px 34px #000,0 0 0 2px var(--lime)}
 body.dragging,body.dragging *{cursor:grabbing!important;-webkit-user-select:none!important;user-select:none!important}
 .co.lead{white-space:pre-wrap;overflow-wrap:anywhere}
-h2 .linkbtn{margin-left:auto;font-weight:400}
+h2{flex-wrap:wrap}
+h2 select{font-family:inherit;margin-left:auto;background:transparent;border:1px solid var(--line);border-radius:20px;padding:0 12px;min-height:40px;font-size:13px;font-weight:400;color:var(--ink)}
 @media(max-width:600px){li{grid-template-columns:44px minmax(0,1fr)}.acts{grid-column:2;margin-left:-11px;padding-top:0}.acts .grip{margin-left:auto}}
 #toast{width:max-content}
 .empty{padding:28px 16px;text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:20px}
@@ -165,7 +166,7 @@ mark{background:var(--lime);color:var(--lime-ink);border-radius:4px;padding:0 2p
 .filters button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(30px);opacity:0;pointer-events:none;background:#262626;padding:8px 8px 8px 18px;border-radius:20px;display:flex;gap:12px;align-items:center;transition:.2s;z-index:9;font-size:14px;box-shadow:0 10px 30px #000;max-width:calc(100% - 32px)}
 #toast.on{transform:translateX(-50%);opacity:1;pointer-events:auto}
-#toast button{white-space:nowrap;background:none;border:0;color:var(--lime);font-weight:600;min-height:40px;padding:0 10px;cursor:pointer}
+#toast button{flex-shrink:0;white-space:nowrap;background:none;border:0;color:var(--lime);font-weight:600;min-height:40px;padding:0 10px;cursor:pointer}
 #copybox{position:fixed;inset:0;background:#000b;display:grid;place-items:center;z-index:20;padding:16px}
 #copybox[hidden]{display:none}
 #copybox>div{background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:20px;width:min(640px,100%);display:grid;gap:12px}
@@ -401,6 +402,18 @@ const rank=(arr,v)=>{const i=arr.indexOf(v);return i<0?99:i};
 const order=(a,b)=>rank(LOCS,a.loc)-rank(LOCS,b.loc)||rank(TYPES.map(t=>t[0]),a.type)-rank(TYPES.map(t=>t[0]),b.type)||rank(KINDS,a.kind)-rank(KINDS,b.kind)||b.created-a.created;
 // zelf versleepte volgorde (pos) gaat voor; taken die nog geen plaats kregen staan bovenaan, automatisch gesorteerd
 const myOrder=(a,b)=>(a.pos?1:0)-(b.pos?1:0)||(a.pos||0)-(b.pos||0)||order(a,b);
+// sorteerkeuze per tabblad; "own" = zelf versleept (zonder versleepte taken is dat gewoon op locatie)
+const SORTS=[["loc","Op locatie"],["driver","Op chauffeur"],["kind","Op levering/ophaling"],["type","Op voertuig"],["own","Eigen volgorde"]];
+const sortBy={task:"own",exc:"own"};
+const SORTERS={loc:order,own:myOrder,
+ driver:(a,b)=>!a.driver-!b.driver||(a.driver||"").localeCompare(b.driver||"","nl")||order(a,b),
+ kind:(a,b)=>rank(KINDS,a.kind)-rank(KINDS,b.kind)||order(a,b),
+ type:(a,b)=>rank(TYPES.map(t=>t[0]),a.type)-rank(TYPES.map(t=>t[0]),b.type)||order(a,b)};
+const openOrder=(a,b)=>SORTERS[sortBy[tab]](a,b);
+function sortSelect(){
+ const own=items.some(x=>x.section===tab&&!x.done&&x.pos),cur=sortBy[tab]==="own"&&!own?"loc":sortBy[tab];
+ return `<select id="sortsel" aria-label="Open taken sorteren">${SORTS.filter(([v])=>v!=="own"||own).map(([v,l])=>`<option value="${v}"${v===cur?" selected":""}>${l}</option>`).join("")}</select>`;
+}
 const color=t=>(TYPES.find(x=>x[0]===t)||["","--mute"])[1];
 $("types").innerHTML=TYPES.map(([t,c])=>`<button type="button" aria-pressed="false" data-t="${t}" style="--c:var(${c})">${t}</button>`).join("");
 $("kinds").innerHTML=KINDS.map(t=>`<button type="button" aria-pressed="false" data-t="${t}">${t}</button>`).join("");
@@ -463,9 +476,9 @@ function render(){
   html=`<h2>Zoekresultaten <span>${hits.length} gevonden in taken, uitzonderingen en klaar</span></h2>`+(hits.length?`<ul>${hits.map(x=>row(x,q,true)).join("")}</ul>`:`<div class="empty">Niets gevonden voor “${esc(q)}”</div>`);
  }else{
   const sec=pool.filter(x=>x.section===tab);
-  const op=sec.filter(x=>!x.done).sort(myOrder);
+  const op=sec.filter(x=>!x.done).sort(openOrder);
   const dn=sec.filter(x=>x.done).sort((a,b)=>b.doneAt-a.doneAt);
-  html=`<h2>${tab==="exc"?"Uitzonderingen":"Open taken"} <span>${op.length}</span>${op.some(x=>x.pos)?`<button type="button" class="linkbtn" id="autosort">Automatisch sorteren</button>`:""}</h2>`+(op.length?`<ul id="openlist">${op.map(x=>row(x,"",false,op.length>1)).join("")}</ul>`:`<div class="empty">${tab==="exc"?"Geen open uitzonderingen":"Alles gedaan. Voeg een nieuwe taak toe met het formulier."}</div>`);
+  html=`<h2>${tab==="exc"?"Uitzonderingen":"Open taken"} <span>${op.length}</span>${op.length>1?sortSelect():""}</h2>`+(op.length?`<ul id="openlist">${op.map(x=>row(x,"",false,op.length>1)).join("")}</ul>`:`<div class="empty">${tab==="exc"?"Geen open uitzonderingen":"Alles gedaan. Voeg een nieuwe taak toe met het formulier."}</div>`);
   if(downloads){
    const n=exportList().length;
    html+=`<div class="export"><div><b>PDF van afgewerkte taken</b><small>${n} taken en uitzonderingen, met de filters hierboven</small></div><div class="row">
@@ -582,10 +595,9 @@ $("f").onsubmit=e=>{
  const it=old?{...old,num,company,type,kind,loc,desc,fix,driver}:{id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),num,company,type,kind,loc,desc,fix,driver,section:tab,done:false,created:Date.now(),doneAt:0};
  put(it);toast(old?"Wijziging opgeslagen":(tab==="exc"?"Uitzondering toegevoegd":"Taak toegevoegd"));resetForm();$("f-num").focus();
 };
-$("list").addEventListener("change",e=>{if(e.target.id==="exp-range"){expRange=e.target.value;render()}});
+$("list").addEventListener("change",e=>{if(e.target.id==="exp-range"){expRange=e.target.value;render()}if(e.target.id==="sortsel"){sortBy[tab]=e.target.value;render();$("sortsel").focus()}});
 $("list").onclick=e=>{
  if(e.target.closest("#exp-btn"))return exportPdf();
- if(e.target.closest("#autosort"))return setOrder(items.filter(x=>x.section===tab&&!x.done),false,"Weer automatisch gesorteerd");
  {const cb=e.target.closest("button[data-a=copy]");if(cb){const it=items.find(x=>x.id===cb.closest("li").dataset.id);if(it)copyTasks([it],false);return}}
  const b=e.target.closest("button[data-a]");if(!b)return;
  const id=b.closest("li").dataset.id,it=items.find(x=>x.id===id);if(!it)return;
@@ -595,16 +607,17 @@ $("list").onclick=e=>{
  if(b.dataset.a==="edit"){editId=id;$("f-num").value=it.num||"";$("f-co").value=it.company||"";$("f-desc").value=it.desc||"";setType(it.type||"");setKind(it.kind||"");setLoc(it.loc||"");setFix(!!it.fix);fillFix(it.fix);setDriver(it.driver||"");$("q").value="";render();window.scrollTo({top:0,behavior:"smooth"});$("f-co").focus()}
 };
 // ---- open taken verslepen ----
-function setOrder(list,own,msg){
- const old=new Map(items.map(x=>[x.id,x.pos])),put=m=>{items=items.map(x=>m.has(x.id)?{...x,pos:m.get(x.id)}:x);cache();render()};
- put(new Map(list.map((x,i)=>[x.id,own?i+1:0])));
- toast(msg,()=>put(old));
+function setOrder(list){
+ const t=tab,was=sortBy[t],old=new Map(items.map(x=>[x.id,x.pos]));
+ const put=(m,by)=>{sortBy[t]=by;items=items.map(x=>m.has(x.id)?{...x,pos:m.get(x.id)}:x);cache();render()};
+ put(new Map(list.map((x,i)=>[x.id,i+1])),"own");
+ toast("Volgorde aangepast",()=>put(old,was));
 }
 // zet de taak naast haar nieuwe buur, ook als een filter een deel van de lijst verbergt
 function dropAt(id,ids){
- const all=items.filter(x=>x.section===tab&&!x.done).sort(myOrder),i=ids.indexOf(id),it=all.find(x=>x.id===id),rest=all.filter(x=>x.id!==id);
+ const all=items.filter(x=>x.section===tab&&!x.done).sort(openOrder),i=ids.indexOf(id),it=all.find(x=>x.id===id),rest=all.filter(x=>x.id!==id);
  const at=i>0?rest.findIndex(x=>x.id===ids[i-1])+1:rest.findIndex(x=>x.id===ids[1]);
- rest.splice(at,0,it);setOrder(rest,true,"Volgorde aangepast");
+ rest.splice(at,0,it);setOrder(rest);
 }
 const idsNow=()=>[...$("openlist").children].map(l=>l.dataset.id);
 let dr=null;
@@ -760,11 +773,12 @@ if(window.claude?.use){
 
 // ---- Laatste stand van de pagina (tabblad, filters, zoekterm, half ingevuld formulier, plaats op de pagina) ----
 const VKEY="taken-view-v1";
-const getView=()=>({tab,filter,fKind,fLoc,fFix,fDriver,expRange,openDone,editId,q:$("q").value,scroll:Math.round(scrollY),
+const getView=()=>({tab,sort:{...sortBy},filter,fKind,fLoc,fFix,fDriver,expRange,openDone,editId,q:$("q").value,scroll:Math.round(scrollY),
  form:{num:$("f-num").value,company:$("f-co").value,desc:$("f-desc").value,driver:$("f-drv").value,type,kind,loc,fixOn,fix:readFix()}});
 function setView(v){
  if(!v||typeof v!=="object")return;
  const one=(x,list)=>list.includes(x)?x:"",str=x=>typeof x==="string"?x:"",T=TYPES.map(t=>t[0]),f=v.form||{};
+ for(const t in sortBy)sortBy[t]=one(v.sort?.[t],SORTS.map(x=>x[0]))||"own";
  resetForm();
  setTab(v.tab==="exc"?"exc":"task");
  filter=one(v.filter,T);fKind=one(v.fKind,KINDS);fLoc=one(v.fLoc,LOCS);fFix=!!v.fFix;fDriver=one(v.fDriver,drivers);

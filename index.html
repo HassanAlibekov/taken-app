@@ -437,7 +437,8 @@ const rank=(arr,v)=>{const i=arr.indexOf(v);return i<0?99:i};
 const order=(a,b)=>rank(LOCS,a.loc)-rank(LOCS,b.loc)||rank(TYPES.map(t=>t[0]),a.type)-rank(TYPES.map(t=>t[0]),b.type)||rank(KINDS,a.kind)-rank(KINDS,b.kind)||b.created-a.created;
 // ---- herinneringen bij uitzonderingen: {part,time,rep,date,days} ----
 const PARTS=[["vm","Voormiddag"],["nm","Namiddag"],["uur","Eigen uur"]],REPS=[["once","Eén dag"],["work","Elke werkdag"],["days","Vaste dagen"]],DAYS=["ma","di","wo","do","vr","za","zo"];
-const PTIME={vm:"12:00",nm:"17:00"},SOON=60*6e4;
+const PTIME={vm:"12:00",nm:"15:00"},SOON=60*6e4;
+const wTime=w=>PTIME[w.part]||w.time; // voor- en namiddag volgen altijd het uur hierboven
 let wPart="",wRep="once",wDays=[];
 const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 const dayNo=d=>(d.getDay()+6)%7+1;
@@ -453,14 +454,14 @@ function cleanWhen(w){
  return isDate(w.date)?{part,time,rep:"once",date:w.date,days:[]}:null;
 }
 const dm=d=>new Date(d+"T12:00").toLocaleDateString("nl-BE",{weekday:"short",day:"numeric",month:"short"});
-const whenText=w=>!w?"":`${w.rep==="work"?"elke werkdag":w.rep==="days"?"elke "+w.days.map(n=>DAYS[n-1]).join(", "):dm(w.date)} · voor ${w.time}`;
+const whenText=w=>!w?"":`${w.rep==="work"?"elke werkdag":w.rep==="days"?"elke "+w.days.map(n=>DAYS[n-1]).join(", "):dm(w.date)} · voor ${wTime(w)}`;
 // staat deze uitzondering nu in de balk? calm = vandaag, soon = laatste uur, late = voorbij
 function dueNow(x,now=new Date()){
  const w=x.when;if(!w||x.done||x.section!=="exc")return null;
  const today=ymd(now),n=dayNo(now);
  const day=w.rep==="once"?(w.date<=today?w.date:""):(w.rep==="work"?n<6:w.days.includes(n))?today:"";
  if(!day||x.ack===day)return null;
- const at=new Date(day+"T"+w.time).getTime(),left=at-now;
+ const at=new Date(day+"T"+wTime(w)).getTime(),left=at-now;
  return {x,day,at,today:day===today,state:left<=0?"late":left<=SOON?"soon":"calm"};
 }
 let alHtml=null;
@@ -468,7 +469,7 @@ function drawAlerts(){
  const list=items.map(x=>dueNow(x)).filter(Boolean).sort((a,b)=>a.at-b.at);
  const html=list.length?`<div class="wrap">${list.map(({x,at,today,day,state})=>{
   const title=x.company||x.num||x.desc||"Uitzondering",sub=[x.kind,x.company||x.num?x.desc:"",x.driver,x.loc].filter(Boolean).join(" · "),min=Math.ceil((at-Date.now())/6e4);
-  const t=state==="late"?`te laat, moest ${today?"":dm(day)+" "}voor ${x.when.time}`:state==="soon"?`voor ${x.when.time}, nog ${min} min`:`vandaag voor ${x.when.time}`;
+  const t=state==="late"?`te laat, moest ${today?"":dm(day)+" "}voor ${wTime(x.when)}`:state==="soon"?`voor ${wTime(x.when)}, nog ${min} min`:`vandaag voor ${wTime(x.when)}`;
   return `<div class="al ${state}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.01"/></svg><div><b>${esc(title)}</b> · ${esc(t)}${sub?`<small>${esc(sub)}</small>`:""}</div><button type="button" data-ok="${esc(x.id)}" data-day="${day}">In orde</button></div>`}).join("")}</div>`:"";
  if(html===alHtml)return; // niets veranderd: het knipperen loopt gewoon door
  alHtml=html;$("alerts").innerHTML=html;

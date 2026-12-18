@@ -454,7 +454,7 @@ function render(){
    const n=exportList().length;
    html+=`<div class="export"><div><b>PDF van afgewerkte taken</b><small>${n} taken en uitzonderingen, met de filters hierboven</small></div><div class="row">
     <select id="exp-range" aria-label="Periode">${RANGES.map(([v,l])=>`<option value="${v}"${expRange===v?" selected":""}>${l}</option>`).join("")}</select>
-    <button type="button" class="btn" id="exp-btn"${n&&!exporting?"":" disabled"}>${exporting?"PDF maken…":"PDF downloaden"}</button></div></div>`;
+    <button type="button" class="btn" id="exp-btn"${exporting?" disabled":""}>${exporting?"PDF maken…":"PDF downloaden"}</button></div></div>`;
   }
   if(dn.length)html+=`<details id="donebox" ${openDone?"open":""}><summary>Klaar (${dn.length})</summary><ul>${dn.map(x=>row(x)).join("")}</ul></details>`;
  }
@@ -573,15 +573,17 @@ function rangeStart(r){const d=new Date();d.setHours(0,0,0,0);
  if(r==="week")d.setDate(d.getDate()-((d.getDay()+6)%7));if(r==="month")d.setDate(1);return r==="all"?0:d.getTime()}
 function exportList(){const from=rangeStart(expRange);
  return items.filter(x=>x.done&&x.doneAt>=from&&(!filter||x.type===filter)&&(!fKind||x.kind===fKind)&&(!fLoc||x.loc===fLoc)&&(!fFix||x.fix)&&(!fDriver||x.driver===fDriver)).sort(order)}
-const loadJs=src=>new Promise((ok,no)=>{if(document.querySelector(`script[src="${src}"]`))return ok();const t=document.createElement("script");t.src=src;t.onload=ok;t.onerror=no;document.head.append(t)});
+const loadJs=src=>new Promise((ok,no)=>{const t=document.createElement("script");t.src=src;t.onload=ok;t.onerror=e=>{t.remove();no(e)};document.head.append(t)});
 const addr=a=>a?[a.name,a.street,[a.zip,a.city].filter(Boolean).join(" ")].filter(Boolean).join(", "):"";
 async function exportPdf(){
- const list=exportList();if(!list.length||exporting||!downloads)return;
+ if(exporting||!downloads)return;
+ const list=exportList();
+ if(!list.length)return toast(!items.some(x=>x.done)?"Nog geen afgewerkte taken. Vink eerst een taak af met het bolletje.":expRange!=="all"?"Geen afgewerkte taken in deze periode of met deze filters. Kies ‘Alles’ of pas de filters aan.":"Geen afgewerkte taken met deze filters. Pas de filters aan.");
  exporting=true;render();
  try{
   if(!window.jspdf?.jsPDF?.API?.autoTable){
-   await loadJs("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
-   await loadJs("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
+   await loadJs("lib/jspdf.umd.min.js");
+   await loadJs("lib/jspdf.plugin.autotable.min.js");
   }
   const doc=new window.jspdf.jsPDF({orientation:"landscape",unit:"mm",format:"a4"});
   const now=new Date(),rl=RANGES.find(r=>r[0]===expRange)[1];
@@ -606,7 +608,7 @@ async function exportPdf(){
  }finally{exporting=false;render()}
 }
 if(window.claude?.use)window.claude.use("downloads").then(d=>{downloads=d;render()}).catch(()=>{});
-else downloads={save:({filename,data})=>{const u=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));const l=document.createElement("a");l.href=u;l.download=filename;document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);return Promise.resolve({status:"saved"})}};
+else downloads={save:({filename,data})=>{const u=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));const l=document.createElement("a");l.href=u;l.download=filename;document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);return Promise.resolve({status:"saved"})}};
 
 // kopiëren voor mail
 function mailText(list){

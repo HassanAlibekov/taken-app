@@ -6,6 +6,6 @@ Takenlijst voor leveringen en ophalingen (TSP Kortrijk / TSP Charleroi).
 - Zoeken, filteren, uitzonderingen, rechtzetting van adres
 - PDF van afgewerkte taken en kopiëren voor mail
 
-Gegevens worden in deze versie in de eigen browser bewaard (localStorage): elke computer heeft zijn eigen lijst.
+Inloggen gaat met Google. De taken staan in Firebase (Firestore) en zijn op elk toestel dezelfde. Wie toegang heeft, staat in de Firestore-regels (zie `firestore.rules`).
 
 Postcodes: openbare lijst van [jief/zipcode-belgium](https://github.com/jief/zipcode-belgium).

@@ -176,6 +176,12 @@ main.wrap>form{margin-top:8px}
  .side h2:first-of-type{margin-top:18px}
  .fix{grid-template-columns:minmax(0,1fr)!important}
 }
+#gate{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;z-index:30;padding:20px;text-align:center}
+#gate[hidden],#acct[hidden]{display:none}
+#gate>div{width:min(380px,100%);display:grid;gap:14px;justify-items:center}
+#gate h2{font-size:28px;margin:0}
+#gate p{margin:0;color:var(--mute)}
+#acct{font-size:12px;color:var(--mute);margin:0;display:flex;flex-wrap:wrap;align-items:center}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -258,8 +264,15 @@ main.wrap>form{margin-top:8px}
  <div class="filters" id="filters"></div>
  <div id="list"></div>
  <p id="sync"></p>
+ <p id="acct" hidden><span id="acct-e"></span><button type="button" class="linkbtn" id="acct-x">Uitloggen</button></p>
  </section>
 </main>
+<div id="gate" hidden><div>
+ <h2>Taken</h2>
+ <p id="gate-t" role="status">Laden…</p>
+ <button type="button" class="btn" id="gate-in" hidden>Inloggen met Google</button>
+ <button type="button" class="linkbtn" id="gate-out" hidden>Ander account kiezen</button>
+</div></div>
 <div id="copybox" hidden role="dialog" aria-modal="true" aria-labelledby="copy-h"><div>
  <h3 id="copy-h">Kopieer deze tekst</h3>
  <p>Automatisch kopiëren lukt hier niet. De tekst is geselecteerd: druk op Ctrl+C (Cmd+C op Mac) en plak hem in je mail.</p>
@@ -631,7 +644,64 @@ if(window.claude?.use){
    items=s.docs.map(x=>({...x.data()}));cache();render();sync("Gesynchroniseerd");
   },()=>{clearTimeout(timer);sync("Kon niet synchroniseren, gegevens staan in deze browser")});
  }).catch(()=>{clearTimeout(timer);sync("Opgeslagen in deze browser")});
-}else sync("Opgeslagen in deze browser");
+}else{sync("Opgeslagen in deze browser");startCloud()}
+
+// Firebase: inloggen met Google, één lijst op alle toestellen
+async function startCloud(){
+ const CK="taken-cloud-v1";
+ let config;
+ try{config=(await import("./firebase-config.js")).default}catch(e){return}
+ if(!config)return;
+ const gate=(t,login,out)=>{$("gate").hidden=false;$("gate-t").textContent=t;$("gate-in").hidden=!login;$("gate-out").hidden=!out};
+ const WELCOME="Log in om je taken op al je toestellen te zien.";
+ gate("Laden…");
+ let cloud,stops=[];
+ const stop=()=>{stops.forEach(f=>f());stops=[];db=null};
+ const failed=e=>{
+  stop();
+  if(e?.code==="permission-denied")gate("Dit Google-account heeft geen toegang tot de takenlijst.",false,true);
+  else gate("Kon de takenlijst niet laden. Controleer je internet en open de app opnieuw.",false,true);
+ };
+ function onUser(u){
+  stop();
+  $("acct").hidden=!u;$("acct-e").textContent=u?u.email:"";
+  if(!u)return gate(WELCOME,true);
+  const mine=[...items],names=[...drivers],types={...dtypes};
+  let moved=false;try{moved=!!localStorage.getItem(CK)}catch(e){}
+  gate("Takenlijst laden…");
+  db=cloud.db;
+  stops.push(db.doc("meta/drivers").onSnapshot(s=>{
+   if(!s.exists)return;
+   drivers=[...(s.data().names||[])].sort((a,b)=>a.localeCompare(b,"nl"));dtypes={...(s.data().types||{})};
+   try{localStorage.setItem(DKEY,JSON.stringify(drivers));localStorage.setItem(TKEY,JSON.stringify(dtypes))}catch(e){}
+   drawDrivers();drawFilters();render();
+  },()=>{}));
+  const listen=()=>stops.push(db.collection("tasks").onSnapshot(s=>{
+   items=s.docs.map(x=>({...x.data()}));cache();render();$("gate").hidden=true;
+   sync(s.metadata.fromCache?"Geen verbinding, wijzigingen worden later gesynchroniseerd":s.metadata.hasPendingWrites?"Opslaan…":"Gesynchroniseerd");
+  },failed));
+  if(moved||!(mine.length||names.length)){try{localStorage.setItem(CK,"1")}catch(e){}return listen()}
+  const run=stops;
+  cloud.importLocal(mine,names,types).then(n=>{
+   try{localStorage.setItem(CK,"1")}catch(e){}
+   if(stops!==run)return;
+   listen();if(n)toast(n===1?"1 taak van dit toestel toegevoegd":`${n} taken van dit toestel toegevoegd`);
+  }).catch(e=>{if(stops===run)failed(e)});
+ }
+ async function logout(){
+  if(db&&!await cloud.flush(4000))return toast("Nog niet alles is opgeslagen. Log uit zodra je weer internet hebt.");
+  const had=!!db;
+  stop();await cloud.logout();
+  if(had){items=[];drivers=[];dtypes={};try{[KEY,DKEY,TKEY].forEach(k=>localStorage.removeItem(k))}catch(e){}drawDrivers();drawFilters();resetForm()}
+ }
+ $("gate-in").onclick=()=>cloud.login().catch(e=>{
+  if(e?.code==="auth/popup-closed-by-user"||e?.code==="auth/cancelled-popup-request")return;
+  $("gate-t").textContent=e?.code==="auth/popup-blocked"?"Je browser blokkeert het inlogvenster. Sta pop-ups toe en probeer opnieuw.":"Inloggen lukte niet. Probeer opnieuw.";
+ });
+ $("gate-out").onclick=logout;$("acct-x").onclick=logout;
+ try{cloud=(await import("./cloud.js")).start(config,u=>setTimeout(onUser,0,u))}
+ catch(e){gate("Geen verbinding. Open de app opnieuw zodra je internet hebt.")}
+}
 }
 </script>
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});</script>

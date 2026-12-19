@@ -215,7 +215,19 @@ body.drop::after{content:"Laat het CSV-bestand hier los";position:fixed;inset:12
 .tag.when{color:#ffd166;border-color:#6b5a1c}
 #when{display:grid;gap:10px}
 #when[hidden],#when [hidden]{display:none}
-#when input{background:var(--panel2);border:1px solid var(--line);border-radius:16px;padding:8px 14px;min-height:44px;font:inherit;font-size:16px;color:var(--ink)}
+.hours{display:flex;flex-wrap:wrap;align-items:center;gap:10px;color:var(--mute)}
+.hours select,.datebtn{background:var(--panel2);border:1px solid var(--line);border-radius:16px;padding:8px 14px;min-height:44px;font:inherit;font-size:16px;color:var(--ink);cursor:pointer}
+.datebtn[aria-expanded=true],.datebtn:hover,.hours select:hover{border-color:var(--lime)}
+.cal{margin-top:10px;background:var(--panel2);border:1px solid var(--line);border-radius:18px;padding:10px;width:min(336px,100%)}
+.cal header{display:flex;align-items:center;justify-content:space-between;padding:0 0 6px;border:0;font-weight:600}
+.cal>div{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center}
+.cal small{color:var(--mute);padding:4px 0}
+.cal button{background:none;border:1px solid transparent;border-radius:14px;min-height:42px;padding:0;cursor:pointer;color:var(--ink);font:inherit}
+.cal header button{width:44px;font-size:20px}
+.cal button:hover:not(:disabled){border-color:var(--lime)}
+.cal button:disabled{color:#555;cursor:default}
+.cal .now{border-color:#6a6a6a}
+.cal button[aria-pressed=true]{background:var(--lime);color:var(--lime-ink);font-weight:600}
 #w-days button{padding:8px 13px}
 #ask{position:fixed;inset:0;background:#000b;display:grid;place-items:center;z-index:20;padding:16px}
 #ask[hidden]{display:none}
@@ -298,12 +310,15 @@ body.drop::after{content:"Laat het CSV-bestand hier los";position:fixed;inset:12
     <label>Herinnering: wanneer moet het gebeurd zijn?</label>
     <div class="types plain" id="w-part"></div>
    </div>
-   <input type="time" id="w-time" aria-label="Uur" hidden>
+   <div class="hours" id="w-hours" hidden><span id="w-lab">Voor</span><select id="w-from" aria-label="Van uur"></select><span id="w-and">en</span><select id="w-time" aria-label="Tot uur"></select></div>
    <div id="w-rest" hidden>
     <label>Welke dag</label>
     <div class="types plain" id="w-rep"></div>
    </div>
-   <input type="date" id="w-date" aria-label="Datum" hidden>
+   <div id="w-day" hidden>
+    <button type="button" class="datebtn" id="w-date" aria-expanded="false" aria-controls="w-cal"></button>
+    <div class="cal" id="w-cal" hidden></div>
+   </div>
    <div class="types plain" id="w-days" hidden></div>
   </div>
   <div class="full">
@@ -435,11 +450,12 @@ async function del(id){
 
 const rank=(arr,v)=>{const i=arr.indexOf(v);return i<0?99:i};
 const order=(a,b)=>rank(LOCS,a.loc)-rank(LOCS,b.loc)||rank(TYPES.map(t=>t[0]),a.type)-rank(TYPES.map(t=>t[0]),b.type)||rank(KINDS,a.kind)-rank(KINDS,b.kind)||b.created-a.created;
-// ---- herinneringen bij taken en uitzonderingen: {part,time,rep,date,days} ----
-const PARTS=[["vm","Voormiddag"],["nm","Namiddag"],["uur","Eigen uur"]],REPS=[["once","Eén dag"],["work","Elke werkdag"],["days","Vaste dagen"]],DAYS=["ma","di","wo","do","vr","za","zo"];
+// ---- herinneringen bij taken en uitzonderingen: {part,from,time,rep,date,days} ----
+const PARTS=[["vm","Voormiddag"],["nm","Namiddag"],["uur","Eigen uur"],["tus","Tussen"]],REPS=[["once","Eén dag"],["work","Elke werkdag"],["days","Vaste dagen"]],DAYS=["ma","di","wo","do","vr","za","zo"];
 const PTIME={vm:"12:00",nm:"15:00"},SOON=60*6e4;
 const wTime=w=>PTIME[w.part]||w.time; // voor- en namiddag volgen altijd het uur hierboven
-let wPart="",wRep="once",wDays=[];
+let wPart="",wRep="once",wDays=[],wDate="",calAt=null;
+const HALF=Array.from({length:48},(_,i)=>String(i>>1).padStart(2,"0")+(i%2?":30":":00"));
 const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 const dayNo=d=>(d.getDay()+6)%7+1;
 const isTime=t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t),isDate=d=>/^\d{4}-\d\d-\d\d$/.test(d)&&!isNaN(Date.parse(d));
@@ -449,27 +465,29 @@ function cleanWhen(w){
  const part=PARTS.some(p=>p[0]===w.part)?w.part:"",time=PTIME[part]||w.time;
  if(!part||!isTime(time))return null;
  const days=[...new Set(Array.isArray(w.days)?w.days:[])].filter(n=>n>=1&&n<=7).sort();
- if(w.rep==="work")return {part,time,rep:"work",date:"",days:[]};
- if(w.rep==="days")return days.length?{part,time,rep:"days",date:"",days}:null;
- return isDate(w.date)?{part,time,rep:"once",date:w.date,days:[]}:null;
+ const span=part==="tus"?{from:w.from}:{};if(part==="tus"&&(!isTime(w.from)||w.from>=time))return null;
+ if(w.rep==="work")return {part,...span,time,rep:"work",date:"",days:[]};
+ if(w.rep==="days")return days.length?{part,...span,time,rep:"days",date:"",days}:null;
+ return isDate(w.date)?{part,...span,time,rep:"once",date:w.date,days:[]}:null;
 }
 const dm=d=>new Date(d+"T12:00").toLocaleDateString("nl-BE",{weekday:"short",day:"numeric",month:"short"});
-const whenText=w=>!w?"":`${w.rep==="work"?"elke werkdag":w.rep==="days"?"elke "+w.days.map(n=>DAYS[n-1]).join(", "):dm(w.date)} · voor ${wTime(w)}`;
-// staat deze taak of uitzondering nu in de balk? calm = vandaag, soon = laatste uur, late = voorbij
+const hourText=w=>w.part==="tus"?`tussen ${w.from} en ${w.time}`:`voor ${wTime(w)}`;
+const whenText=w=>!w?"":`${w.rep==="work"?"elke werkdag":w.rep==="days"?"elke "+w.days.map(n=>DAYS[n-1]).join(", "):dm(w.date)} · ${hourText(w)}`;
+// staat deze taak of uitzondering nu in de balk? calm = vandaag, soon = laatste uur of binnen het gekozen tijdvak, late = voorbij
 function dueNow(x,now=new Date()){
  const w=x.when;if(!w||x.done)return null;
  const today=ymd(now),n=dayNo(now);
  const day=w.rep==="once"?(w.date<=today?w.date:""):(w.rep==="work"?n<6:w.days.includes(n))?today:"";
  if(!day||x.ack===day)return null;
  const at=new Date(day+"T"+wTime(w)).getTime(),left=at-now;
- return {x,day,at,today:day===today,state:left<=0?"late":left<=SOON?"soon":"calm"};
+ return {x,day,at,today:day===today,state:left<=0?"late":now>=(w.part==="tus"?new Date(day+"T"+w.from).getTime():at-SOON)?"soon":"calm"};
 }
 let alHtml=null;
 function drawAlerts(){
  const list=items.map(x=>dueNow(x)).filter(Boolean).sort((a,b)=>a.at-b.at);
  const html=list.length?`<div class="wrap">${list.map(({x,at,today,day,state})=>{
   const title=x.company||x.num||x.desc||(x.section==="exc"?"Uitzondering":"Taak"),sub=[x.kind,x.company||x.num?x.desc:"",x.driver,x.loc].filter(Boolean).join(" · "),min=Math.ceil((at-Date.now())/6e4);
-  const t=state==="late"?`te laat, moest ${today?"":dm(day)+" "}voor ${wTime(x.when)}`:state==="soon"?`voor ${wTime(x.when)}, nog ${min} min`:`vandaag voor ${wTime(x.when)}`;
+  const t=state==="late"?`te laat, moest ${today?"":dm(day)+" "}${hourText(x.when)}`:state==="soon"?`${hourText(x.when)}, nog ${min>60?Math.floor(min/60)+" u "+(min%60?min%60+" min":""):min+" min"}`.trim():`vandaag ${hourText(x.when)}`;
   return `<div class="al ${state}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.01"/></svg><div><b>${esc(title)}</b> · ${esc(t)}${sub?`<small>${esc(sub)}</small>`:""}</div><button type="button" data-ok="${esc(x.id)}" data-day="${day}">In orde</button></div>`}).join("")}</div>`:"";
  if(html===alHtml)return; // niets veranderd: het knipperen loopt gewoon door
  alHtml=html;$("alerts").innerHTML=html;
@@ -488,11 +506,40 @@ const chips=(list,on)=>list.map(([v,l])=>`<button type="button" data-v="${v}" ar
 function drawWhen(){
  $("w-part").innerHTML=chips(PARTS,v=>v===wPart);$("w-rep").innerHTML=chips(REPS,v=>v===wRep);
  $("w-days").innerHTML=chips(DAYS.map((d,i)=>[i+1,d]),v=>wDays.includes(v));
- $("w-time").hidden=wPart!=="uur";$("w-rest").hidden=!wPart;$("w-date").hidden=!wPart||wRep!=="once";$("w-days").hidden=!wPart||wRep!=="days";
+ const own=wPart==="uur"||wPart==="tus",two=wPart==="tus";
+ $("w-hours").hidden=!own;$("w-from").hidden=$("w-and").hidden=!two;$("w-lab").textContent=two?"Tussen":"Voor";
+ $("w-rest").hidden=!wPart;$("w-day").hidden=!wPart||wRep!=="once";$("w-days").hidden=!wPart||wRep!=="days";
+ $("w-date").textContent=isDate(wDate)?new Date(wDate+"T12:00").toLocaleDateString("nl-BE",{weekday:"long",day:"numeric",month:"long",year:"numeric"}):"Kies een datum";
+ drawCal();
 }
-function fillWhen(w){wPart=w?.part||"";wRep=w?.rep||"once";wDays=[...(w?.days||[])];$("w-time").value=w?.time||"";$("w-date").value=w?.date||ymd(new Date());drawWhen()}
-const rawWhen=()=>({part:wPart,time:$("w-time").value,rep:wRep,date:$("w-date").value,days:[...wDays]});
-$("w-part").onclick=e=>{const b=e.target.closest("button");if(!b)return;wPart=wPart===b.dataset.v?"":b.dataset.v;drawWhen();if(wPart==="uur")$("w-time").focus()};
+// keuzelijst per half uur; een ouder uur zoals 05:15 blijft bestaan
+function setHours(from,to){
+ const opts=(v,list)=>[...new Set([...list,v])].sort().map(h=>`<option${h===v?" selected":""}>${h}</option>`).join("");
+ if(wPart==="tus"&&to<=from)to=HALF[Math.min(47,HALF.findIndex(h=>h>from)+1)];
+ $("w-from").innerHTML=opts(from,HALF.slice(0,47));
+ $("w-time").innerHTML=opts(to,wPart==="tus"?HALF.filter(h=>h>from):HALF);
+}
+$("w-from").onchange=()=>setHours($("w-from").value,$("w-time").value);
+function fillWhen(w){
+ wPart=w?.part||"";wRep=w?.rep||"once";wDays=[...(w?.days||[])];wDate=isDate(w?.date||"")?w.date:ymd(new Date());calAt=null;
+ setHours(isTime(w?.from||"")?w.from:"08:00",isTime(w?.time||"")?w.time:"12:00");drawWhen();
+}
+const rawWhen=()=>({part:wPart,from:$("w-from").value,time:$("w-time").value,rep:wRep,date:wDate,days:[...wDays]});
+// eigen kalender: de week begint op maandag
+function drawCal(){
+ const c=$("w-cal");c.hidden=!calAt;$("w-date").setAttribute("aria-expanded",String(!!calAt));if(!calAt)return;
+ const y=calAt.getFullYear(),m=calAt.getMonth(),today=ymd(new Date()),n=new Date(y,m+1,0).getDate();
+ const days=Array.from({length:n},(_,i)=>{const d=ymd(new Date(y,m,i+1));return `<button type="button" data-d="${d}" class="${d===today?"now":""}" aria-pressed="${d===wDate}" aria-label="${new Date(y,m,i+1).toLocaleDateString("nl-BE",{weekday:"long",day:"numeric",month:"long"})}"${d<today&&d!==wDate?" disabled":""}>${i+1}</button>`});
+ c.innerHTML=`<header><button type="button" data-m="-1" aria-label="Vorige maand"${ymd(new Date(y,m,0))<today?" disabled":""}>‹</button>${calAt.toLocaleDateString("nl-BE",{month:"long",year:"numeric"})}<button type="button" data-m="1" aria-label="Volgende maand">›</button></header><div>${DAYS.map(d=>`<small>${d}</small>`).join("")}${"<span></span>".repeat(dayNo(new Date(y,m,1))-1)}${days.join("")}</div>`;
+}
+$("w-date").onclick=()=>{const d=new Date((isDate(wDate)?wDate:ymd(new Date()))+"T12:00");calAt=calAt?null:new Date(d.getFullYear(),d.getMonth(),1);drawCal()};
+$("w-cal").onclick=e=>{
+ const b=e.target.closest("button");if(!b)return;
+ if(b.dataset.m){calAt=new Date(calAt.getFullYear(),calAt.getMonth()+ +b.dataset.m,1);drawCal();$("w-cal").querySelector(`[data-m="${b.dataset.m}"]`).focus();return}
+ wDate=b.dataset.d;calAt=null;drawWhen();$("w-date").focus();
+};
+$("w-cal").onkeydown=e=>{if(e.key==="Escape"){calAt=null;drawCal();$("w-date").focus()}};
+$("w-part").onclick=e=>{const b=e.target.closest("button");if(!b)return;wPart=wPart===b.dataset.v?"":b.dataset.v;setHours($("w-from").value,$("w-time").value);drawWhen()};
 $("w-rep").onclick=e=>{const b=e.target.closest("button");if(b){wRep=b.dataset.v;drawWhen()}};
 $("w-days").onclick=e=>{const b=e.target.closest("button");if(!b)return;const n=+b.dataset.v;wDays=wDays.includes(n)?wDays.filter(x=>x!==n):[...wDays,n];drawWhen()};
 fillWhen(null);
@@ -682,7 +729,7 @@ $("f").onsubmit=e=>{
  if(num&&!/^\d{8}$/.test(num))return $("err").textContent="Laat het leverbonnummer leeg of vul precies 8 cijfers in.",$("f-num").focus();
  if(!loc)return $("err").textContent="Kies TSP Kortrijk of TSP Charleroi.";
  const hasWhen=!!wPart,when=hasWhen?cleanWhen(rawWhen()):null;
- if(hasWhen&&!when)return $("err").textContent=wPart==="uur"&&!$("w-time").value?"Vul het uur van de herinnering in.":wRep==="days"?"Kies minstens één dag voor de herinnering.":"Kies een datum voor de herinnering.";
+ if(hasWhen&&!when)return $("err").textContent=wRep==="days"?"Kies minstens één dag voor de herinnering.":"Kies een datum voor de herinnering.";
  let fix=null;
  if(fixOn){
   fix=readFix();
@@ -891,7 +938,7 @@ function setView(v){
  editId=items.some(x=>x.id===v.editId)?v.editId:null;
  $("q").value=str(v.q);$("f-num").value=str(f.num).replace(/\D/g,"").slice(0,8);$("f-co").value=str(f.company);$("f-desc").value=str(f.desc);
  setDriver(str(f.driver));setType(one(f.type,T));setKind(one(f.kind,KINDS));setLoc(one(f.loc,LOCS));setFix(!!f.fixOn);fillFix(f.fix);
- const w=f.when;fillWhen(w&&PARTS.some(p=>p[0]===w.part)?{part:w.part,time:str(w.time),rep:one(w.rep,REPS.map(r=>r[0]))||"once",date:str(w.date),days:(Array.isArray(w.days)?w.days:[]).filter(n=>n>=1&&n<=7)}:null);
+ const w=f.when;fillWhen(w&&PARTS.some(p=>p[0]===w.part)?{part:w.part,from:str(w.from),time:str(w.time),rep:one(w.rep,REPS.map(r=>r[0]))||"once",date:str(w.date),days:(Array.isArray(w.days)?w.days:[]).filter(n=>n>=1&&n<=7)}:null);
  drawFilters();render();requestAnimationFrame(()=>scrollTo(0,+v.scroll||0));
 }
 let viewT;
@@ -911,13 +958,13 @@ const FIXC=[["from","name"],["from","street"],["from","zip"],["from","city"],["t
 // een ' voor = + - @ voorkomt dat Excel tekst als formule uitvoert
 const cell=v=>{v=String(v??"");if(/^'*[=+\-@\t\r]/.test(v))v="'"+v;return /[";\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
 const iso=t=>t?new Date(t).toISOString():"";
-const whenCells=({when:w,ack})=>w?[w.part==="uur"?w.time:w.part==="vm"?"voormiddag":"namiddag",w.rep==="work"?"elke werkdag":w.rep==="days"?w.days.map(n=>DAYS[n-1]).join("+"):w.date,ack||""]:["","",""];
+const whenCells=({when:w,ack})=>w?[w.part==="tus"?w.from+"-"+w.time:w.part==="uur"?w.time:w.part==="vm"?"voormiddag":"namiddag",w.rep==="work"?"elke werkdag":w.rep==="days"?w.days.map(n=>DAYS[n-1]).join("+"):w.date,ack||""]:["","",""];
 // Excel maakt van 2026-12-19 soms 19/12/2026 en van 09:30 soms 9:30:00
 const csvDate=v=>{const m=/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/.exec(v);return m?`${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`:v.slice(0,10)};
 function readWhen(a,b){
  a=a.toLowerCase();b=b.toLowerCase();if(!a)return null;
- const t=/^(\d{1,2}):(\d\d)/.exec(a),days=b.split(/[+,\s]+/).map(d=>DAYS.indexOf(d)+1).filter(Boolean);
- return cleanWhen({part:a==="voormiddag"?"vm":a==="namiddag"?"nm":t?"uur":"",time:t?t[1].padStart(2,"0")+":"+t[2]:"",rep:b==="elke werkdag"?"work":days.length?"days":"once",date:csvDate(b),days});
+ const hm=m=>m?m[1].padStart(2,"0")+":"+m[2]:"",[a1,a2]=a.split(/\s*[-–]\s*/),t=/^(\d{1,2}):(\d\d)/.exec(a1),t2=/^(\d{1,2}):(\d\d)/.exec(a2||""),days=b.split(/[+,\s]+/).map(d=>DAYS.indexOf(d)+1).filter(Boolean);
+ return cleanWhen({part:a==="voormiddag"?"vm":a==="namiddag"?"nm":t2?"tus":t?"uur":"",from:hm(t),time:t2?hm(t2):hm(t),rep:b==="elke werkdag"?"work":days.length?"days":"once",date:csvDate(b),days});
 }
 function toCsv(){
  const rows=[COLS];

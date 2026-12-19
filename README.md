@@ -14,4 +14,4 @@ Postcodes: openbare lijst van [jief/zipcode-belgium](https://github.com/jief/zip
 
 Open taken kun je verslepen om zelf de volgorde te kiezen. Boven de lijst kies je om te sorteren op locatie, chauffeur, levering/ophaling of voertuig.
 
-Bij een taak of uitzondering kun je een herinnering zetten (voormiddag, namiddag of eigen uur; één dag, elke werkdag of vaste dagen). Ze verschijnt die dag in een balk bovenaan, knippert het laatste uur en wordt rood als het te laat is. Dat werkt zolang de app openstaat.
+Bij een taak of uitzondering kun je een herinnering zetten (voormiddag, namiddag, eigen uur of tussen twee uren; één dag, elke werkdag of vaste dagen). Ze verschijnt die dag in een balk bovenaan, knippert het laatste uur en wordt rood als het te laat is. Dat werkt zolang de app openstaat.

@@ -293,7 +293,7 @@ body.drop::after{content:"Laat het CSV-bestand hier los";position:fixed;inset:12
     <div class="types" id="locs"></div>
    </div>
   </div>
-  <div class="full when" id="when" hidden>
+  <div class="full when" id="when">
    <div>
     <label>Herinnering: wanneer moet het gebeurd zijn?</label>
     <div class="types plain" id="w-part"></div>
@@ -435,7 +435,7 @@ async function del(id){
 
 const rank=(arr,v)=>{const i=arr.indexOf(v);return i<0?99:i};
 const order=(a,b)=>rank(LOCS,a.loc)-rank(LOCS,b.loc)||rank(TYPES.map(t=>t[0]),a.type)-rank(TYPES.map(t=>t[0]),b.type)||rank(KINDS,a.kind)-rank(KINDS,b.kind)||b.created-a.created;
-// ---- herinneringen bij uitzonderingen: {part,time,rep,date,days} ----
+// ---- herinneringen bij taken en uitzonderingen: {part,time,rep,date,days} ----
 const PARTS=[["vm","Voormiddag"],["nm","Namiddag"],["uur","Eigen uur"]],REPS=[["once","Eén dag"],["work","Elke werkdag"],["days","Vaste dagen"]],DAYS=["ma","di","wo","do","vr","za","zo"];
 const PTIME={vm:"12:00",nm:"15:00"},SOON=60*6e4;
 const wTime=w=>PTIME[w.part]||w.time; // voor- en namiddag volgen altijd het uur hierboven
@@ -455,9 +455,9 @@ function cleanWhen(w){
 }
 const dm=d=>new Date(d+"T12:00").toLocaleDateString("nl-BE",{weekday:"short",day:"numeric",month:"short"});
 const whenText=w=>!w?"":`${w.rep==="work"?"elke werkdag":w.rep==="days"?"elke "+w.days.map(n=>DAYS[n-1]).join(", "):dm(w.date)} · voor ${wTime(w)}`;
-// staat deze uitzondering nu in de balk? calm = vandaag, soon = laatste uur, late = voorbij
+// staat deze taak of uitzondering nu in de balk? calm = vandaag, soon = laatste uur, late = voorbij
 function dueNow(x,now=new Date()){
- const w=x.when;if(!w||x.done||x.section!=="exc")return null;
+ const w=x.when;if(!w||x.done)return null;
  const today=ymd(now),n=dayNo(now);
  const day=w.rep==="once"?(w.date<=today?w.date:""):(w.rep==="work"?n<6:w.days.includes(n))?today:"";
  if(!day||x.ack===day)return null;
@@ -468,7 +468,7 @@ let alHtml=null;
 function drawAlerts(){
  const list=items.map(x=>dueNow(x)).filter(Boolean).sort((a,b)=>a.at-b.at);
  const html=list.length?`<div class="wrap">${list.map(({x,at,today,day,state})=>{
-  const title=x.company||x.num||x.desc||"Uitzondering",sub=[x.kind,x.company||x.num?x.desc:"",x.driver,x.loc].filter(Boolean).join(" · "),min=Math.ceil((at-Date.now())/6e4);
+  const title=x.company||x.num||x.desc||(x.section==="exc"?"Uitzondering":"Taak"),sub=[x.kind,x.company||x.num?x.desc:"",x.driver,x.loc].filter(Boolean).join(" · "),min=Math.ceil((at-Date.now())/6e4);
   const t=state==="late"?`te laat, moest ${today?"":dm(day)+" "}voor ${wTime(x.when)}`:state==="soon"?`voor ${wTime(x.when)}, nog ${min} min`:`vandaag voor ${wTime(x.when)}`;
   return `<div class="al ${state}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.01"/></svg><div><b>${esc(title)}</b> · ${esc(t)}${sub?`<small>${esc(sub)}</small>`:""}</div><button type="button" data-ok="${esc(x.id)}" data-day="${day}">In orde</button></div>`}).join("")}</div>`:"";
  if(html===alHtml)return; // niets veranderd: het knipperen loopt gewoon door
@@ -484,7 +484,6 @@ $("alerts").onclick=e=>{
 setInterval(drawAlerts,10000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)drawAlerts()});
 addEventListener("resize",()=>document.documentElement.style.setProperty("--al",$("alerts").offsetHeight+"px"));
-const whenOn=()=>(items.find(x=>x.id===editId)?.section||tab)==="exc";
 const chips=(list,on)=>list.map(([v,l])=>`<button type="button" data-v="${v}" aria-pressed="${on(v)}">${l}</button>`).join("");
 function drawWhen(){
  $("w-part").innerHTML=chips(PARTS,v=>v===wPart);$("w-rep").innerHTML=chips(REPS,v=>v===wRep);
@@ -566,7 +565,7 @@ function render(){
  const doneToday=items.filter(x=>x.done&&new Date(x.doneAt).toDateString()===today).length;
  $("stats").innerHTML=[[open("task").length,"open taken"],[open("exc").length,"open uitzonderingen"],[doneToday,"vandaag klaar"],[items.filter(x=>x.done).length,"totaal klaar"]].map(([n,l])=>`<div>${n}<small>${l}</small></div>`).join("");
  $("save").textContent=editId?"Wijziging opslaan":tab==="exc"?"Uitzondering toevoegen":"Taak toevoegen";
- $("cancel").hidden=!editId;$("when").hidden=!whenOn();drawAlerts();
+ $("cancel").hidden=!editId;drawAlerts();
  const pool=items.filter(x=>(!filter||x.type===filter)&&(!fKind||x.kind===fKind)&&(!fLoc||x.loc===fLoc)&&(!fFix||x.fix)&&(!fDriver||x.driver===fDriver));
  let html="";
  if(q){
@@ -682,7 +681,7 @@ $("f").onsubmit=e=>{
  const num=$("f-num").value.trim(),company=$("f-co").value.trim(),desc=$("f-desc").value.trim();
  if(num&&!/^\d{8}$/.test(num))return $("err").textContent="Laat het leverbonnummer leeg of vul precies 8 cijfers in.",$("f-num").focus();
  if(!loc)return $("err").textContent="Kies TSP Kortrijk of TSP Charleroi.";
- const hasWhen=whenOn()&&!!wPart,when=hasWhen?cleanWhen(rawWhen()):null;
+ const hasWhen=!!wPart,when=hasWhen?cleanWhen(rawWhen()):null;
  if(hasWhen&&!when)return $("err").textContent=wPart==="uur"&&!$("w-time").value?"Vul het uur van de herinnering in.":wRep==="days"?"Kies minstens één dag voor de herinnering.":"Kies een datum voor de herinnering.";
  let fix=null;
  if(fixOn){
@@ -956,7 +955,7 @@ function fromCsv(t){
   FIXC.forEach(([s,f],i)=>fix[s][f]=g(9+i));
   const id=/^[\w-]{1,64}$/.test(g(19))?g(19):Date.now().toString(36)+n.toString(36)+Math.random().toString(36).slice(2,6),done=g(1).toLowerCase()==="klaar",created=time(g(17))||Date.now()-n;
   out.items.set(id,{id,num:num?num.padStart(8,"0").slice(0,8):"",company:g(3),type:one(g(4),T),kind:one(g(5),KINDS),loc:one(g(6),LOCS),desc:g(8).replace(/\r\n/g,"\n"),
-   fix:FIXC.some(([s,f])=>fix[s][f])?fix:null,driver:norm(g(7)),section:k==="taak"?"task":"exc",done,created,doneAt:done?time(g(18))||created:0,pos:Math.max(0,parseInt(g(20),10)||0),when:k==="taak"?null:readWhen(g(21),g(22)),ack:isDate(csvDate(g(23)))?csvDate(g(23)):""});
+   fix:FIXC.some(([s,f])=>fix[s][f])?fix:null,driver:norm(g(7)),section:k==="taak"?"task":"exc",done,created,doneAt:done?time(g(18))||created:0,pos:Math.max(0,parseInt(g(20),10)||0),when:readWhen(g(21),g(22)),ack:isDate(csvDate(g(23)))?csvDate(g(23)):""});
  });
  out.items=[...out.items.values()];
  for(const x of out.items)if(x.driver&&!out.drivers.some(d=>d.toLowerCase()===x.driver.toLowerCase()))out.drivers.push(x.driver);
